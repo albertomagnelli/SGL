@@ -484,15 +484,18 @@ void Texture2d::Unbind(const i32 unit) {
 }
 
 Texture2d::ScopedBind::ScopedBind(const Texture2d& texture, i32 unit) : m_unit(unit) {
-    // Query the unit's binding by index – without changing the active unit.
-    glGetIntegeri_v(GL_TEXTURE_BINDING_2D, static_cast<GLuint>(std::max(unit, 0)),
-                    &m_previousTexture);
-    glBindTextureUnit(static_cast<GLuint>(std::max(unit, 0)), texture.getId());
+    const GLuint slot = static_cast<GLuint>(std::max(unit, 0));
+    glActiveTexture(GL_TEXTURE0 + slot);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &m_previousTexture);
+    glBindTexture(GL_TEXTURE_2D, texture.getId());
+    glActiveTexture(GL_TEXTURE0);
 }
 
 Texture2d::ScopedBind::~ScopedBind() {
-    glBindTextureUnit(static_cast<GLuint>(std::max(m_unit, 0)),
-                      static_cast<GLuint>(m_previousTexture));
+    const GLuint slot = static_cast<GLuint>(std::max(m_unit, 0));
+    glActiveTexture(GL_TEXTURE0 + slot);
+    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(m_previousTexture));
+    glActiveTexture(GL_TEXTURE0);
 }
 
 
@@ -824,14 +827,18 @@ void CubeMap::Unbind(const i32 unit) {
 }
 
 CubeMap::ScopedBind::ScopedBind(const CubeMap& cubeMap, i32 unit) : m_unit(unit) {
-    glGetIntegeri_v(GL_TEXTURE_BINDING_CUBE_MAP, static_cast<GLuint>(std::max(unit, 0)),
-                    &m_previousTexture);
-    glBindTextureUnit(static_cast<GLuint>(std::max(unit, 0)), cubeMap.getId());
+    const GLuint slot = static_cast<GLuint>(std::max(unit, 0));
+    glActiveTexture(GL_TEXTURE0 + slot);
+    glGetIntegerv(GL_TEXTURE_BINDING_CUBE_MAP, &m_previousTexture);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, cubeMap.getId());
+    glActiveTexture(GL_TEXTURE0);
 }
 
 CubeMap::ScopedBind::~ScopedBind() {
-    glBindTextureUnit(static_cast<GLuint>(std::max(m_unit, 0)),
-                      static_cast<GLuint>(m_previousTexture));
+    const GLuint slot = static_cast<GLuint>(std::max(m_unit, 0));
+    glActiveTexture(GL_TEXTURE0 + slot);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, static_cast<GLuint>(m_previousTexture));
+    glActiveTexture(GL_TEXTURE0);
 }
 
 void CubeMap::uploadFace(CubeFace face, const Image& image) const {
