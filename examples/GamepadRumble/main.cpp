@@ -8,7 +8,7 @@
 #include <chrono>
 #include <thread>
 
-int main(int argc, char** argv)
+int main(const int argc, char** argv)
 {
     using namespace SGL;
     const auto options = ParseExampleOptions(argc, argv);

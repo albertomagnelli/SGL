@@ -75,6 +75,10 @@ The SDL3-compatible gamepad mapping database is vendored as data in `lib/core/da
 
 `.github/workflows/ci.yml` builds and tests on Linux (Xvfb device tests plus ASan/UBSan), Windows and macOS. Catch2 and the generated OpenGL bindings are checked in, so the build needs no network access. Device tests are opt-in and skip cleanly without a display.
 
+## Vendored audio codecs
+
+`third_party/audio/` contains miniaudio, stb_vorbis, QOA and jar_xm from the original SGL project, including their licenses (`LICENSE`, `LICENSES.md`). CMake builds them as the separate static target `sgl_audio_thirdparty` (option `SGL_BUILD_AUDIO_THIRDPARTY`, ON by default). No audio API is exposed in `libSGL` yet; this is only the codec foundation.
+
 ## Known limitations
 
 - Linux uses X11; Wayland is not implemented (XWayland required).

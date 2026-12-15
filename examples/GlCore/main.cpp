@@ -13,7 +13,7 @@
 
 namespace
 {
-    [[nodiscard]] bool compile(u32 shader, const char* sourceText)
+    [[nodiscard]] bool compile(const u32 shader, const char* sourceText)
     {
         const char* sources[] = {sourceText};
         SGL::gl::glShaderSource(shader, 1, sources, nullptr);
@@ -32,7 +32,7 @@ namespace
     }
 }
 
-int main(int argc, char** argv)
+int main(const int argc, char** argv)
 {
     using namespace SGL;
     auto options = ParseExampleOptions(argc, argv);
@@ -53,11 +53,11 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    constexpr const char* vertexText =
+    constexpr auto vertexText =
         "#version 330 core\n"
         "layout(location = 0) in vec2 aPosition;\n"
         "void main(){ gl_Position = vec4(aPosition, 0.0, 1.0); }\n";
-    constexpr const char* fragmentText =
+    constexpr auto fragmentText =
         "#version 330 core\n"
         "out vec4 outColor;\n"
         "void main(){ outColor = vec4(0.2, 0.7, 0.9, 1.0); }\n";

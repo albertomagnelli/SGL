@@ -10,7 +10,7 @@
 
 namespace
 {
-        void setColor(bool bright)
+        void setColor(const bool bright)
     {
         if (SGL::gl::glClearColor)
         {
@@ -19,7 +19,7 @@ namespace
     }
 }
 
-int main(int argc, char** argv)
+int main(const int argc, char** argv)
 {
     using namespace SGL;
     const auto options = ParseExampleOptions(argc, argv);
@@ -47,8 +47,7 @@ int main(int argc, char** argv)
                          GetGamepadCount(), GetJoystickCount());
             for (i32 slot = 0; slot < InputSystem::kGamepadCount; ++slot)
             {
-                const GamepadState pad = GetGamepadState(slot);
-                if (pad.connected)
+                if (const GamepadState pad = GetGamepadState(slot); pad.connected)
                 {
                     SLOGI("  Pad {}: '{}', A={}, axis0={:.2f}, rumble={}", slot, pad.name,
                                  IsGamepadButtonDown(slot, GamepadButton::A),

@@ -9,8 +9,12 @@ add_executable(sgl_core_tests
         test_log.cpp
         test_gl_config.cpp
         test_input.cpp
-        test_gamepad_db.cpp)
+        test_gamepad_db.cpp
+        test_audio_thirdparty.cpp)
 target_link_libraries(sgl_core_tests PRIVATE libSGL Catch2::Catch2WithMain)
+if(TARGET sgl_audio_thirdparty)
+    target_link_libraries(sgl_core_tests PRIVATE sgl_audio_thirdparty)
+endif()
 add_test(NAME sgl_core_tests COMMAND sgl_core_tests)
 
 if(SGL_BUILD_GL_TESTS)

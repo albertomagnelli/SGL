@@ -109,8 +109,7 @@ std::optional<ExampleOptions> ParseExampleOptions(i32 argc, char** argv)
         }
         else if (std::strcmp(arg, "--log-level") == 0 && index + 1 < argc)
         {
-            const char* level = argv[++index];
-            if (std::strcmp(level, "trace") == 0) options.logLevel = SGL::LogLevel::Trace;
+            if (const char* level = argv[++index]; std::strcmp(level, "trace") == 0) options.logLevel = SGL::LogLevel::Trace;
             else if (std::strcmp(level, "debug") == 0) options.logLevel = SGL::LogLevel::Debug;
             else if (std::strcmp(level, "info") == 0) options.logLevel = SGL::LogLevel::Info;
             else if (std::strcmp(level, "warning") == 0) options.logLevel = SGL::LogLevel::Warning;
@@ -142,21 +141,21 @@ bool StartExample(const ExampleOptions& options, const char* title)
     }
 
     SGL::WindowConfig config;
-    config.width = 800;
-    config.height = 600;
-    config.title = title;
-    config.profile = options.profile;
-    config.glVersion = {options.major, options.minor};
-    config.samples = options.samples;
+    config.width        = 800;
+    config.height       = 600;
+    config.title        = title;
+    config.profile      = options.profile;
+    config.glVersion    = {.major = options.major, .minor = options.minor};
+    config.samples      = options.samples;
     config.debugContext = options.debug;
     return SGL::CreateWindow(config);
 }
 
 void PrintSummary(const ExampleOptions& options, f64 durationMs)
 {
-    const auto version = SGL::GetGlVersion();
+    const auto [major, minor] = SGL::GetGlVersion();
     SLOGI("Summary: {} frames in {:.2f} ms, OpenGL {}.{}, profile {}, window {}x{}",
-                 options.frames, durationMs, version.major, version.minor,
+                 options.frames, durationMs, major, minor,
                  SGL::GetGlProfile() == SGL::GlProfile::Core ? "Core" : "Compatibility",
                  SGL::GetWindowSize().x, SGL::GetWindowSize().y);
 }
