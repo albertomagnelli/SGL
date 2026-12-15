@@ -35,8 +35,10 @@ namespace SGL
 
         EngineState& engineState() noexcept
         {
-            static EngineState state;
-            return state;
+            // Intentionally leaked: the AudioIO destructor may run after this
+            // function-local static was already destroyed.
+            static EngineState* state = new EngineState();
+            return *state;
         }
 
         ma_engine* enginePtr() noexcept
