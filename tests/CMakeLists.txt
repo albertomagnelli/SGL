@@ -10,8 +10,10 @@ add_executable(sgl_core_tests
         test_gl_config.cpp
         test_input.cpp
         test_gamepad_db.cpp
-        test_audio_thirdparty.cpp)
+        test_audio_thirdparty.cpp
+        test_audio_io.cpp)
 target_link_libraries(sgl_core_tests PRIVATE libSGL Catch2::Catch2WithMain)
+target_compile_definitions(sgl_core_tests PRIVATE SGL_AUDIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data/audio")
 if(TARGET sgl_audio_thirdparty)
     target_link_libraries(sgl_core_tests PRIVATE sgl_audio_thirdparty)
 endif()

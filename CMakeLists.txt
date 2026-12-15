@@ -17,6 +17,7 @@ option(SGL_BUILD_AUDIO_THIRDPARTY "Build the vendored audio codecs" ON)
 set(SGL_LOG_LEVEL "Debug" CACHE STRING "Minimum log level (Trace, Debug, Info, Warning, Error, Critical)")
 
 file(GLOB SGL_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/lib/core/src/*.cpp")
+file(GLOB SGL_AUDIO_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/lib/audio/src/*.cpp")
 
 # Compile only the appropriate platform backend (not all files in the folder).
 if(WIN32)
@@ -41,11 +42,13 @@ if(SGL_BUILD_AUDIO_THIRDPARTY)
     if(UNIX AND NOT APPLE)
         target_link_libraries(sgl_audio_thirdparty PUBLIC Threads::Threads m ${CMAKE_DL_LIBS})
     endif()
+    list(APPEND SGL_SOURCES ${SGL_AUDIO_SOURCES})
 endif()
 
 add_library(libSGL STATIC ${SGL_SOURCES})
 target_include_directories(libSGL PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/lib/core/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/lib/audio/include"
         "${SGL_GLM_INCLUDE_DIR}")
 
 set(SGL_LOG_LEVEL_VALUE 0)
@@ -65,6 +68,10 @@ target_compile_definitions(libSGL PUBLIC
         SGL_GAMEPAD_DB_PATH="${CMAKE_CURRENT_SOURCE_DIR}/lib/core/data/gamecontrollerdb.txt")
 target_compile_options(libSGL PRIVATE
         $<$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>:-Wall;-Wextra;-Wpedantic;-Wconversion;-Werror>)
+
+if(TARGET sgl_audio_thirdparty)
+    target_link_libraries(libSGL PUBLIC sgl_audio_thirdparty)
+endif()
 
 if(WIN32)
     target_link_libraries(libSGL PUBLIC dinput8 opengl32 user32 gdi32)

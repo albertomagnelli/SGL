@@ -75,9 +75,13 @@ The SDL3-compatible gamepad mapping database is vendored as data in `lib/core/da
 
 `.github/workflows/ci.yml` builds and tests on Linux (Xvfb device tests plus ASan/UBSan), Windows and macOS. Catch2 and the generated OpenGL bindings are checked in, so the build needs no network access. Device tests are opt-in and skip cleanly without a display.
 
+## AudioIO
+
+`lib/audio` provides `SGL::AudioIO` (single output device and loaders) plus `Wave`, `Sound` and `Music`. Decoding covers WAV, FLAC, MP3, OGG, QOA and XM; decoding works without a device, playback then stays silent. Examples: `examples/sgl_audio_io`. Full API: [`docs/audio-io.md`](../../docs/audio-io.md).
+
 ## Vendored audio codecs
 
-`third_party/audio/` contains miniaudio, stb_vorbis, QOA and jar_xm from the original SGL project, including their licenses (`LICENSE`, `LICENSES.md`). CMake builds them as the separate static target `sgl_audio_thirdparty` (option `SGL_BUILD_AUDIO_THIRDPARTY`, ON by default). No audio API is exposed in `libSGL` yet; this is only the codec foundation.
+`third_party/audio/` contains miniaudio, stb_vorbis, QOA and jar_xm from the original SGL project, including their licenses (`LICENSE`, `LICENSES.md`). CMake builds them as the separate static target `sgl_audio_thirdparty` (option `SGL_BUILD_AUDIO_THIRDPARTY`, ON by default); `libSGL` links it and exposes the `AudioIO` API.
 
 ## Known limitations
 
