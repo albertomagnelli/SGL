@@ -83,6 +83,10 @@ The SDL3-compatible gamepad mapping database is vendored as data in `lib/core/da
 
 `SGL/Mathematics.hpp` provides scalar, geometry, ray, interpolation and complex-number helpers, now in the `SGL` namespace. Reference: [`docs/mathematics.md`](../../docs/mathematics.md).
 
+## Gfx module
+
+`lib/gfx` provides `Color`, `Image` and `ImageIO` as the `sgl_gfx` module. Reference: [`docs/gfx.md`](../../docs/gfx.md).
+
 ## Vendored audio codecs
 
 `third_party/audio/` contains miniaudio, stb_vorbis, QOA and jar_xm from the original SGL project, including their licenses (`LICENSE`, `LICENSES.md`). CMake compiles them directly into the `sgl_audio` module; `libSGL` links that module and exposes the `AudioIO` API.

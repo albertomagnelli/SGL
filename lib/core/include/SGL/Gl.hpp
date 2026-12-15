@@ -7,6 +7,30 @@
 
 namespace SGL
 {
+    // Classic OpenGL type names for code using the generated gl:: bindings.
+    using GLenum = u32;
+    using GLuint = u32;
+    using GLint = i32;
+    using GLsizei = i32;
+    using GLfloat = f32;
+    using GLdouble = f64;
+    using GLboolean = u8;
+    using GLbyte = i8;
+    using GLubyte = u8;
+    using GLshort = i16;
+    using GLushort = u16;
+    using GLbitfield = u32;
+    using GLchar = char;
+    using GLvoid = void;
+    using GLsizeiptr = i64;
+    using GLintptr = i64;
+    using GLint64 = i64;
+    using GLuint64 = u64;
+    using GLhalf = u16;
+    using GLclampf = f32;
+    using GLclampd = f64;
+    using GLfixed = i32;
+
     enum class GlProfile : u8
     {
         Core = 0,

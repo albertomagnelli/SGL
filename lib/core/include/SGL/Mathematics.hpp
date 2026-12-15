@@ -1,5 +1,10 @@
 #pragma once
 
+// glm/gtx/quaternion.hpp is an experimental GLM extension.
+#ifndef GLM_ENABLE_EXPERIMENTAL
+#define GLM_ENABLE_EXPERIMENTAL
+#endif
+
 // C Includes
 #include <concepts>
 #include <cstdint>

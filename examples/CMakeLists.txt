@@ -13,6 +13,12 @@ add_sgl_example(sgl_gl_compatibility GlCompatibility)
 add_sgl_example(sgl_gamepad_rumble GamepadRumble)
 add_sgl_example(sgl_logging Logging)
 
+if(TARGET sgl_gfx)
+    add_sgl_example(sgl_gfx_image Gfx)
+    add_sgl_example(sgl_gfx_gl GfxGl)
+    target_compile_definitions(sgl_gfx_image PRIVATE SGL_EXAMPLE_IMAGE="${CMAKE_CURRENT_BINARY_DIR}/gfx_example.png")
+endif()
+
 if(TARGET sgl_audio)
     add_sgl_example(sgl_audio_io AudioIO)
     add_sgl_example(sgl_audio_stream AudioStream)

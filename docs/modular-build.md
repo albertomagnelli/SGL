@@ -6,14 +6,16 @@
 |---|---|---|---|
 | `sgl_core` | `lib/core/src` + one native backend | `lib/core/include` | platform libraries, GLM |
 | `sgl_audio` | `lib/audio/src` + `third_party/audio/*.c` | `lib/audio/include` | `sgl_core`, threads, `m`, `dl` on Linux |
+| `sgl_gfx` | `lib/gfx/src` + `third_party/stb/*.h` | `lib/gfx/include` | `sgl_core` |
 | `libSGL` | none (interface) | — | `sgl_core`, `sgl_audio` |
 
-Namespaced aliases are available: `SGL::core`, `SGL::audio`, `SGL::SGL`. The vendored codec C sources are compiled inside `sgl_audio`; there is no separate third-party library.
+Namespaced aliases are available: `SGL::core`, `SGL::audio`, `SGL::gfx`, `SGL::SGL`. The vendored codec C sources are compiled inside `sgl_audio`; there is no separate third-party library.
 
 ## Options
 
 - `SGL_BUILD_CORE` (default ON)
 - `SGL_BUILD_AUDIO` (default ON, requires core)
+- `SGL_BUILD_GFX` (default ON, requires core)
 - `SGL_BUILD_TESTS`, `SGL_BUILD_GL_TESTS`, `SGL_BUILD_EXAMPLES`
 
 Core-only configuration:

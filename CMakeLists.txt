@@ -15,6 +15,7 @@ option(SGL_BUILD_GL_TESTS "Build tests with a real OpenGL context" OFF)
 option(SGL_BUILD_EXAMPLES "Build examples" ON)
 option(SGL_BUILD_CORE "Build the core module (window, input, GL, math)" ON)
 option(SGL_BUILD_AUDIO "Build the audio module (including the vendored codecs)" ON)
+option(SGL_BUILD_GFX "Build the graphics module (Color, Image, ImageIO)" ON)
 set(SGL_LOG_LEVEL "Debug" CACHE STRING "Minimum log level (Trace, Debug, Info, Warning, Error, Critical)")
 
 find_package(Threads REQUIRED)
@@ -51,6 +52,9 @@ endif()
 
 if(SGL_BUILD_AUDIO AND NOT SGL_BUILD_CORE)
     message(FATAL_ERROR "SGL_BUILD_AUDIO requires SGL_BUILD_CORE")
+endif()
+if(SGL_BUILD_GFX AND NOT SGL_BUILD_CORE)
+    message(FATAL_ERROR "SGL_BUILD_GFX requires SGL_BUILD_CORE")
 endif()
 
 # Aggregate target: consumers keep linking libSGL, but can also link only
@@ -102,6 +106,12 @@ if(SGL_BUILD_AUDIO)
         target_link_libraries(sgl_audio PUBLIC Threads::Threads m ${CMAKE_DL_LIBS})
     endif()
     target_link_libraries(libSGL INTERFACE sgl_audio)
+endif()
+
+if(SGL_BUILD_GFX)
+    add_sgl_module(sgl_gfx gfx)
+    target_include_directories(sgl_gfx SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb")
+    target_link_libraries(libSGL INTERFACE sgl_gfx)
 endif()
 
 if(SGL_BUILD_TESTS)
