@@ -330,7 +330,7 @@ namespace SGL
             m_display = XOpenDisplay(nullptr);
             if (!m_display)
             {
-                SGL_LOG_ERROR("Could not open X11 display (check DISPLAY)");
+                SLOGE("Could not open X11 display (check DISPLAY)");
                 return false;
             }
             m_screen = DefaultScreen(m_display);
@@ -346,11 +346,11 @@ namespace SGL
             m_clipboardAtom = XInternAtom(m_display, "CLIPBOARD", False);
             m_utf8Atom = XInternAtom(m_display, "UTF8_STRING", False);
             m_targetsAtom = XInternAtom(m_display, "TARGETS", False);
-            SGL_LOG_DEBUG("X11 initialized, screen {}", m_screen);
+            SLOGD("X11 initialized, screen {}", m_screen);
 
             GamepadDatabase& database = GamepadDatabase::instance();
             const bool mappingsLoaded = database.load();
-            SGL_LOG_INFO("SDL gamepad mappings loaded: {} ({})", database.size(),
+            SLOGI("SDL gamepad mappings loaded: {} ({})", database.size(),
                          mappingsLoaded ? "ok" : "fallback to raw evdev mapping");
             return true;
         }
@@ -387,7 +387,7 @@ namespace SGL
             }
             if (!configs || count == 0)
             {
-                SGL_LOG_ERROR("No suitable GLX FBConfig found");
+                SLOGE("No suitable GLX FBConfig found");
                 return false;
             }
 
@@ -395,7 +395,7 @@ namespace SGL
             if (!visual)
             {
                 XFree(configs);
-                SGL_LOG_ERROR("No XVisualInfo found for FBConfig");
+                SLOGE("No XVisualInfo found for FBConfig");
                 return false;
             }
 
@@ -472,7 +472,7 @@ namespace SGL
             }
             if (!m_context)
             {
-                SGL_LOG_WARNING("GLX_ARB_create_context not usable, falling back to legacy context");
+                SLOGW("GLX_ARB_create_context not usable, falling back to legacy context");
                 g_glxError = 0;
                 m_context = glXCreateContext(m_display, visual, nullptr, True);
                 XSync(m_display, False);
@@ -487,7 +487,7 @@ namespace SGL
 
             if (!m_context || !glXMakeCurrent(m_display, m_xWindow, m_context))
             {
-                SGL_LOG_ERROR("Could not activate GLX context");
+                SLOGE("Could not activate GLX context");
                 return false;
             }
             XMapWindow(m_display, m_xWindow);
@@ -496,7 +496,7 @@ namespace SGL
             m_framebufferSize = m_size;
             m_samples = samples;
             m_visible = true;
-            SGL_LOG_INFO("Created X11 window 0x{:x} {}x{}, samples {}, profile {}, GLX {}.{}",
+            SLOGI("Created X11 window 0x{:x} {}x{}, samples {}, profile {}, GLX {}.{}",
                          static_cast<u64>(m_xWindow), config.width, config.height, samples,
                          config.profile == GlProfile::Core ? "Core" : "Compatibility",
                          negotiated.major, negotiated.minor);
@@ -545,7 +545,7 @@ namespace SGL
                     {
                         const KeySym sym = XLookupKeysym(&event.xkey, 0);
                         const Key key = MapX11KeySym(static_cast<u64>(sym));
-                        SGL_LOG_DEBUG("X11 key: code={} sym={:#x} -> key={}",
+                        SLOGD("X11 key: code={} sym={:#x} -> key={}",
                                       event.xkey.keycode, static_cast<u64>(sym),
                                       static_cast<i32>(key));
                         input.injectKey(key, event.type == KeyPress);
@@ -764,10 +764,10 @@ namespace SGL
                     break;
                 case WindowAttrib::Decorated:
                     m_decorated = value;
-                    SGL_LOG_DEBUG("Window decoration change requested: {}", value ? "yes" : "no");
+                    SLOGD("Window decoration change requested: {}", value ? "yes" : "no");
                     break;
                 default:
-                    SGL_LOG_DEBUG("Window attribute {} is read-only", static_cast<i32>(attrib));
+                    SLOGD("Window attribute {} is read-only", static_cast<i32>(attrib));
                     break;
             }
         }
@@ -807,7 +807,7 @@ namespace SGL
                 XSetErrorHandler(previousHandler);
                 if (g_glxError != 0)
                 {
-                    SGL_LOG_DEBUG("X11 rejected the focus request");
+                    SLOGD("X11 rejected the focus request");
                 }
             }
         }
@@ -1003,7 +1003,7 @@ namespace SGL
                     m_warnedPaths.end())
                 {
                     m_warnedPaths.emplace_back("/dev/input");
-                    SGL_LOG_WARNING("/dev/input not readable - joysticks and force feedback unavailable");
+                    SLOGW("/dev/input not readable - joysticks and force feedback unavailable");
                 }
                 return;
             }
@@ -1054,7 +1054,7 @@ namespace SGL
                         m_warnedPaths.end())
                     {
                         m_warnedPaths.push_back(path);
-                        SGL_LOG_WARNING("{} cannot be opened ({}) - no gamepad/force feedback", path,
+                        SLOGW("{} cannot be opened ({}) - no gamepad/force feedback", path,
                                         std::strerror(errno));
                     }
                     continue;
@@ -1170,12 +1170,12 @@ namespace SGL
                     }
                 }
 
-                SGL_LOG_INFO("Detected evdev device '{}': {} axes, gamepad={}, force feedback={}",
+                SLOGI("Detected evdev device '{}': {} axes, gamepad={}, force feedback={}",
                              device.name, nextAxis, device.isGamepad ? "yes" : "no",
                              device.canFF ? "yes" : "no");
                 if (device.mapping.valid)
                 {
-                    SGL_LOG_INFO("SDL mapping '{}' applied to GUID {} ({} buttons, {} axes)",
+                    SLOGI("SDL mapping '{}' applied to GUID {} ({} buttons, {} axes)",
                                  device.mapping.name, guid, device.buttonCount, device.axisCount);
                 }
                 m_devices.push_back(device);
@@ -1236,7 +1236,7 @@ namespace SGL
                     {
                         input.gamepad(device.padSlot) = GamepadState{};
                     }
-                    SGL_LOG_INFO("evdev device '{}' removed", device.name);
+                    SLOGI("evdev device '{}' removed", device.name);
                     close(device.fd);
                     toRemove.push_back(index);
                     continue;
@@ -1385,7 +1385,7 @@ namespace SGL
             EvdevDevice* dev = deviceForSlot(device);
             if (!dev || !dev->canFF || !supportsForceEffect(device, ForceEffect::Rumble))
             {
-                SGL_LOG_WARNING("Device {} does not support rumble", device);
+                SLOGW("Device {} does not support rumble", device);
                 return false;
             }
 
@@ -1402,11 +1402,11 @@ namespace SGL
 
             if (ioctl(dev->fd, EVIOCSFF, &effect) < 0)
             {
-                SGL_LOG_ERROR("Could not load FF effect: {}", std::strerror(errno));
+                SLOGE("Could not load FF effect: {}", std::strerror(errno));
                 return false;
             }
             dev->effectId = effect.id;
-            SGL_LOG_INFO("Rumble started on device {}: effect {}, strong={:.0f}, weak={:.0f}, {} ms",
+            SLOGI("Rumble started on device {}: effect {}, strong={:.0f}, weak={:.0f}, {} ms",
                          device, effect.id, high * 65535.0f, low * 65535.0f,
                          effect.replay.length);
             input_event start{};
@@ -1415,7 +1415,7 @@ namespace SGL
             start.value = 1;
             if (write(dev->fd, &start, sizeof(start)) != static_cast<ssize_t>(sizeof(start)))
             {
-                SGL_LOG_ERROR("Could not start FF effect: {}", std::strerror(errno));
+                SLOGE("Could not start FF effect: {}", std::strerror(errno));
                 return false;
             }
             return true;
@@ -1431,7 +1431,7 @@ namespace SGL
             EvdevDevice* dev = deviceForSlot(device);
             if (!dev || !dev->canFF || !supportsForceEffect(device, effect))
             {
-                SGL_LOG_WARNING("Device {} does not support effect {}", device,
+                SLOGW("Device {} does not support effect {}", device,
                                 static_cast<i32>(effect));
                 return false;
             }
@@ -1467,7 +1467,7 @@ namespace SGL
 
             if (ioctl(dev->fd, EVIOCSFF, &ffEffect) < 0)
             {
-                SGL_LOG_ERROR("Could not load force feedback effect: {}",
+                SLOGE("Could not load force feedback effect: {}",
                               std::strerror(errno));
                 return false;
             }
@@ -1478,7 +1478,7 @@ namespace SGL
             start.value = 1;
             if (write(dev->fd, &start, sizeof(start)) != static_cast<ssize_t>(sizeof(start)))
             {
-                SGL_LOG_ERROR("Could not start force feedback effect: {}",
+                SLOGE("Could not start force feedback effect: {}",
                               std::strerror(errno));
                 return false;
             }
@@ -1548,7 +1548,7 @@ namespace SGL
                 XCloseDisplay(m_display);
                 m_display = nullptr;
             }
-            SGL_LOG_DEBUG("X11 backend fully shut down");
+            SLOGD("X11 backend fully shut down");
         }
 
         std::unique_ptr<PlatformBackend> createBackendImpl()

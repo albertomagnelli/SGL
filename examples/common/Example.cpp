@@ -50,7 +50,7 @@ std::optional<ExampleOptions> ParseExampleOptions(i32 argc, char** argv)
         {
             if (!parseNumber(argv[++index], options.frames))
             {
-                SGL_LOG_ERROR("--frames expects a positive number");
+                SLOGE("--frames expects a positive number");
                 return std::nullopt;
             }
         }
@@ -67,7 +67,7 @@ std::optional<ExampleOptions> ParseExampleOptions(i32 argc, char** argv)
             }
             else
             {
-                SGL_LOG_ERROR("--profile expects core or compatibility");
+                SLOGE("--profile expects core or compatibility");
                 return std::nullopt;
             }
         }
@@ -117,13 +117,13 @@ std::optional<ExampleOptions> ParseExampleOptions(i32 argc, char** argv)
             else if (std::strcmp(level, "error") == 0) options.logLevel = SGL::LogLevel::Error;
             else
             {
-                SGL_LOG_ERROR("Unknown log level {}", level);
+                SLOGE("Unknown log level {}", level);
                 return std::nullopt;
             }
         }
         else
         {
-            SGL_LOG_WARNING("Unknown option {}", arg);
+            SLOGW("Unknown option {}", arg);
         }
     }
     return options;
@@ -155,7 +155,7 @@ bool StartExample(const ExampleOptions& options, const char* title)
 void PrintSummary(const ExampleOptions& options, f64 durationMs)
 {
     const auto version = SGL::GetGlVersion();
-    SGL_LOG_INFO("Summary: {} frames in {:.2f} ms, OpenGL {}.{}, profile {}, window {}x{}",
+    SLOGI("Summary: {} frames in {:.2f} ms, OpenGL {}.{}, profile {}, window {}x{}",
                  options.frames, durationMs, version.major, version.minor,
                  SGL::GetGlProfile() == SGL::GlProfile::Core ? "Core" : "Compatibility",
                  SGL::GetWindowSize().x, SGL::GetWindowSize().y);

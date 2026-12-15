@@ -36,12 +36,12 @@ int main(int argc, char** argv)
         if (IsKeyPressed(Key::A))
         {
             bright = !bright;
-            SGL_LOG_INFO("Key A pressed, bright background={}", bright);
+            SLOGI("Key A pressed, bright background={}", bright);
         }
         if (frame % 30 == 0)
         {
             const vec2 mouse = GetMousePosition();
-            SGL_LOG_INFO("Frame {}: mouse ({:.0f},{:.0f}), buttons L={} R={}, gamepads={}, joysticks={}",
+            SLOGI("Frame {}: mouse ({:.0f},{:.0f}), buttons L={} R={}, gamepads={}, joysticks={}",
                          frame, mouse.x, mouse.y,
                          IsMouseButtonDown(MouseButton::Left), IsMouseButtonDown(MouseButton::Right),
                          GetGamepadCount(), GetJoystickCount());
@@ -50,7 +50,7 @@ int main(int argc, char** argv)
                 const GamepadState pad = GetGamepadState(slot);
                 if (pad.connected)
                 {
-                    SGL_LOG_INFO("  Pad {}: '{}', A={}, axis0={:.2f}, rumble={}", slot, pad.name,
+                    SLOGI("  Pad {}: '{}', A={}, axis0={:.2f}, rumble={}", slot, pad.name,
                                  IsGamepadButtonDown(slot, GamepadButton::A),
                                  GetGamepadAxis(slot, GamepadAxis::LeftX),
                                  SupportsForceEffect(slot, ForceEffect::Rumble));

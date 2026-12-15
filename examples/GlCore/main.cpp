@@ -26,7 +26,7 @@ namespace
             SGL::gl::glGetShaderiv(shader, SGL::gl::GL_INFO_LOG_LENGTH, &length);
             std::vector<char> buffer(length > 0 ? static_cast<std::size_t>(length) : 1);
             SGL::gl::glGetShaderInfoLog(shader, static_cast<i32>(buffer.size()), &length, buffer.data());
-            SGL_LOG_ERROR("Shader error: {}", buffer.data());
+            SLOGE("Shader error: {}", buffer.data());
         }
         return status != 0;
     }
@@ -48,7 +48,7 @@ int main(int argc, char** argv)
 
     if (!gl::glCreateProgram || !gl::glCreateShader || !gl::glGenVertexArrays || !gl::glDrawArrays)
     {
-        SGL_LOG_ERROR("Core functions missing - example cannot run");
+        SLOGE("Core functions missing - example cannot run");
         DestroyWindow();
         return 1;
     }
@@ -77,7 +77,7 @@ int main(int argc, char** argv)
     gl::glGetProgramiv(program, gl::GL_LINK_STATUS, &linkStatus);
     if (!linkStatus)
     {
-        SGL_LOG_ERROR("Program could not be linked");
+        SLOGE("Program could not be linked");
         DestroyWindow();
         return 1;
     }
@@ -111,7 +111,7 @@ int main(int argc, char** argv)
         if (frame == 0 && gl::glGetError)
         {
             const u32 error = gl::glGetError();
-            SGL_LOG_INFO("glGetError after the first frame: {}", error);
+            SLOGI("glGetError after the first frame: {}", error);
         }
         EndFrame();
     }

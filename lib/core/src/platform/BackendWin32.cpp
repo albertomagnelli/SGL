@@ -667,7 +667,7 @@ namespace SGL
     {
         if (m_shutdownDone)
         {
-            SGL_LOG_ERROR("Backend has already been shut down");
+            SLOGE("Backend has already been shut down");
             return false;
         }
         m_config = config;
@@ -689,7 +689,7 @@ namespace SGL
         m_hInstance = GetModuleHandleW(nullptr);
         if (m_hInstance == nullptr)
         {
-            SGL_LOG_ERROR("Could not obtain module handle");
+            SLOGE("Could not obtain module handle");
             return false;
         }
         if (!registerWindowClass())
@@ -722,11 +722,11 @@ namespace SGL
             const DWORD error = GetLastError();
             if (error == ERROR_CLASS_ALREADY_EXISTS)
             {
-                SGL_LOG_DEBUG("Window class was already registered");
+                SLOGD("Window class was already registered");
                 m_classOwned = false;
                 return true;
             }
-            SGL_LOG_ERROR("Could not register window class (error {})", error);
+            SLOGE("Could not register window class (error {})", error);
             return false;
         }
         m_classOwned = true;
@@ -741,13 +741,13 @@ namespace SGL
                                       0, 0, 32, 32, nullptr, nullptr, m_hInstance, nullptr);
         if (m_probeHwnd == nullptr)
         {
-            SGL_LOG_ERROR("Could not create helper window for WGL");
+            SLOGE("Could not create helper window for WGL");
             return false;
         }
         m_probeDc = GetDC(m_probeHwnd);
         if (m_probeDc == nullptr)
         {
-            SGL_LOG_ERROR("Device context of the helper window is missing");
+            SLOGE("Device context of the helper window is missing");
             return false;
         }
         PIXELFORMATDESCRIPTOR pfd{};
@@ -762,13 +762,13 @@ namespace SGL
         const int format = ChoosePixelFormat(m_probeDc, &pfd);
         if (format == 0 || !SetPixelFormat(m_probeDc, format, &pfd))
         {
-            SGL_LOG_ERROR("Could not set pixel format of the helper window");
+            SLOGE("Could not set pixel format of the helper window");
             return false;
         }
         m_probeContext = wglCreateContext(m_probeDc);
         if (m_probeContext == nullptr || !wglMakeCurrent(m_probeDc, m_probeContext))
         {
-            SGL_LOG_ERROR("Could not activate helper OpenGL context");
+            SLOGE("Could not activate helper OpenGL context");
             return false;
         }
         return true;
@@ -802,7 +802,7 @@ namespace SGL
             wglGetProcAddress("wglCreateContextAttribsARB"));
         m_swapInterval = reinterpret_cast<WglSwapIntervalFn>(
             wglGetProcAddress("wglSwapIntervalEXT"));
-        SGL_LOG_DEBUG("WGL: pixel format {}, context attributes {}, swap interval {}",
+        SLOGD("WGL: pixel format {}, context attributes {}, swap interval {}",
                       m_choosePixelFormat ? "available" : "missing",
                       m_createContextAttribs ? "available" : "missing",
                       m_swapInterval ? "available" : "missing");
@@ -816,7 +816,7 @@ namespace SGL
         }
         if (m_hwnd != nullptr)
         {
-            SGL_LOG_DEBUG("Window already exists");
+            SLOGD("Window already exists");
             return true;
         }
         if (!initializeCore(config))
@@ -853,7 +853,7 @@ namespace SGL
                                  width, height, nullptr, nullptr, m_hInstance, nullptr);
         if (m_hwnd == nullptr)
         {
-            SGL_LOG_ERROR("Could not create window (error {})", GetLastError());
+            SLOGE("Could not create window (error {})", GetLastError());
             return false;
         }
         m_windowSize = {config.width, config.height};
@@ -867,7 +867,7 @@ namespace SGL
         initDirectInput();
         ShowWindow(m_hwnd, SW_SHOW);
         UpdateWindow(m_hwnd);
-        SGL_LOG_INFO("Created window {}x{}", config.width, config.height);
+        SLOGI("Created window {}x{}", config.width, config.height);
         return true;
     }
 
@@ -876,7 +876,7 @@ namespace SGL
         m_dc = GetDC(m_hwnd);
         if (m_dc == nullptr)
         {
-            SGL_LOG_ERROR("Device context of the window is missing");
+            SLOGE("Device context of the window is missing");
             return false;
         }
         PIXELFORMATDESCRIPTOR pfd{};
@@ -908,7 +908,7 @@ namespace SGL
             UINT count = 0;
             if (!m_choosePixelFormat(m_dc, attribute, nullptr, 1, &format, &count) || format == 0)
             {
-                SGL_LOG_WARNING("WGL pixel format with {} samples not found, using fallback",
+                SLOGW("WGL pixel format with {} samples not found, using fallback",
                                 samples);
                 format = 0;
             }
@@ -919,7 +919,7 @@ namespace SGL
         }
         if (format == 0 || !SetPixelFormat(m_dc, format, &pfd))
         {
-            SGL_LOG_ERROR("Could not set pixel format (error {})", GetLastError());
+            SLOGE("Could not set pixel format (error {})", GetLastError());
             return false;
         }
         return true;
@@ -977,7 +977,7 @@ namespace SGL
                     if (context != nullptr)
                     {
                         m_context = context;
-                        SGL_LOG_INFO("Created OpenGL context {}.{} ({})", major, minor,
+                        SLOGI("Created OpenGL context {}.{} ({})", major, minor,
                                      config.profile == GlProfile::Core ? "Core" : "Compatibility");
                         if (wglMakeCurrent(m_dc, m_context))
                         {
@@ -987,26 +987,26 @@ namespace SGL
                             }
                             return true;
                         }
-                        SGL_LOG_ERROR("Could not activate OpenGL context");
+                        SLOGE("Could not activate OpenGL context");
                         wglDeleteContext(m_context);
                         m_context = nullptr;
                         return false;
                     }
                 }
             }
-            SGL_LOG_WARNING("No attribute-based OpenGL context available, using fallback");
+            SLOGW("No attribute-based OpenGL context available, using fallback");
         }
         m_context = wglCreateContext(m_dc);
         if (m_context == nullptr || !wglMakeCurrent(m_dc, m_context))
         {
-            SGL_LOG_ERROR("Could not create fallback OpenGL context");
+            SLOGE("Could not create fallback OpenGL context");
             return false;
         }
         if (m_swapInterval != nullptr)
         {
             m_swapInterval(config.vsync ? 1 : 0);
         }
-        SGL_LOG_INFO("Created fallback OpenGL context");
+        SLOGI("Created fallback OpenGL context");
         return true;
     }
 
@@ -1015,12 +1015,12 @@ namespace SGL
         m_xinputModule = LoadLibraryW(L"xinput1_4.dll");
         if (m_xinputModule == nullptr)
         {
-            SGL_LOG_WARNING("xinput1_4.dll missing, trying xinput9_1_0.dll");
+            SLOGW("xinput1_4.dll missing, trying xinput9_1_0.dll");
             m_xinputModule = LoadLibraryW(L"xinput9_1_0.dll");
         }
         if (m_xinputModule == nullptr)
         {
-            SGL_LOG_WARNING("XInput unavailable - gamepads remain disconnected");
+            SLOGW("XInput unavailable - gamepads remain disconnected");
             return;
         }
         m_xinputGetState = reinterpret_cast<XInputGetStateFn>(
@@ -1029,14 +1029,14 @@ namespace SGL
             GetProcAddress(m_xinputModule, "XInputSetState"));
         if (m_xinputGetState == nullptr || m_xinputSetState == nullptr)
         {
-            SGL_LOG_WARNING("XInput functions missing - gamepads remain disconnected");
+            SLOGW("XInput functions missing - gamepads remain disconnected");
             FreeLibrary(m_xinputModule);
             m_xinputModule = nullptr;
             m_xinputGetState = nullptr;
             m_xinputSetState = nullptr;
             return;
         }
-        SGL_LOG_INFO("XInput loaded");
+        SLOGI("XInput loaded");
     }
 
     void BackendWin32::initDirectInput() noexcept
@@ -1050,7 +1050,7 @@ namespace SGL
                                               reinterpret_cast<void**>(&m_directInput), nullptr);
         if (FAILED(hr) || m_directInput == nullptr)
         {
-            SGL_LOG_WARNING("Could not initialize DirectInput8 (HRESULT {})", hr);
+            SLOGW("Could not initialize DirectInput8 (HRESULT {})", hr);
             m_directInput = nullptr;
             return;
         }
@@ -1094,7 +1094,7 @@ namespace SGL
         const std::string name = WideToUtf8(instance->tszProductName);
         std::strncpy(joy.name, name.c_str(), sizeof(joy.name) - 1);
         joy.name[sizeof(joy.name) - 1] = '\0';
-        SGL_LOG_DEBUG("Detected DirectInput device {} (force feedback: {})", joy.name,
+        SLOGD("Detected DirectInput device {} (force feedback: {})", joy.name,
                       joy.hasForceFeedback ? "yes" : "no");
         return true;
     }
@@ -1523,7 +1523,7 @@ namespace SGL
         const HRESULT hr = joy.device->CreateEffect(guid, &parameter, &effect, nullptr);
         if (FAILED(hr) || effect == nullptr)
         {
-            SGL_LOG_DEBUG("Could not create force-feedback effect (HRESULT {})", hr);
+            SLOGD("Could not create force-feedback effect (HRESULT {})", hr);
             return nullptr;
         }
         return effect;
@@ -1627,7 +1627,7 @@ namespace SGL
                 std::lround(Clamp01(high) * 65535.0f));
             if (m_xinputSetState(static_cast<DWORD>(slot.index), &vibration) != ERROR_SUCCESS)
             {
-                SGL_LOG_DEBUG("Could not set XInput vibration (device {})", device);
+                SLOGD("Could not set XInput vibration (device {})", device);
                 return false;
             }
         }
@@ -1739,7 +1739,7 @@ namespace SGL
         const std::wstring wideTitle = Utf8ToWide(source.c_str());
         if (!SetWindowTextW(m_hwnd, wideTitle.c_str()))
         {
-            SGL_LOG_WARNING("Could not set window title");
+            SLOGW("Could not set window title");
         }
     }
 
@@ -1923,7 +1923,7 @@ namespace SGL
                 ShowWindow(m_hwnd, value ? SW_MAXIMIZE : SW_RESTORE);
                 break;
             default:
-                SGL_LOG_DEBUG("Window attribute {} cannot be set on Win32",
+                SLOGD("Window attribute {} cannot be set on Win32",
                               static_cast<i32>(attrib));
                 break;
         }
@@ -1950,7 +1950,7 @@ namespace SGL
             info.cbSize = sizeof(info);
             if (monitor == nullptr || GetMonitorInfoW(monitor, &info) == FALSE)
             {
-                SGL_LOG_DEBUG("Could not query monitor bounds for fullscreen");
+                SLOGD("Could not query monitor bounds for fullscreen");
                 return;
             }
             SetWindowLongPtrW(m_hwnd, GWL_STYLE, WS_POPUP);
@@ -2052,7 +2052,7 @@ namespace SGL
         POINT origin{0, 0};
         if (GetWindowRect(m_hwnd, &windowRect) == FALSE || ClientToScreen(m_hwnd, &origin) == FALSE)
         {
-            SGL_LOG_DEBUG("Could not determine window frame for positioning");
+            SLOGD("Could not determine window frame for positioning");
             return;
         }
         const i32 frameLeft = origin.x - windowRect.left;
@@ -2157,12 +2157,12 @@ namespace SGL
         const std::wstring wideText = Utf8ToWide(source.c_str());
         if (wideText.empty())
         {
-            SGL_LOG_DEBUG("Could not convert clipboard text");
+            SLOGD("Could not convert clipboard text");
             return;
         }
         if (!OpenClipboard(m_hwnd))
         {
-            SGL_LOG_DEBUG("Could not open clipboard");
+            SLOGD("Could not open clipboard");
             return;
         }
         EmptyClipboard();
@@ -2182,7 +2182,7 @@ namespace SGL
                 else
                 {
                     GlobalFree(memory);
-                    SGL_LOG_DEBUG("Could not set clipboard data");
+                    SLOGD("Could not set clipboard data");
                 }
             }
             else
@@ -2238,7 +2238,7 @@ namespace SGL
             return;
         }
         m_shutdownDone = true;
-        SGL_LOG_DEBUG("Shutting down Win32 backend");
+        SLOGD("Shutting down Win32 backend");
 
         // Reverse order of creation:
         // effects -> DirectInput devices/object -> GL context -> device context ->
@@ -2306,7 +2306,7 @@ namespace SGL
         {
             g_pActiveBackend = nullptr;
         }
-        SGL_LOG_INFO("Win32 backend shut down");
+        SLOGI("Win32 backend shut down");
     }
 
     [[nodiscard]] std::unique_ptr<PlatformBackend> createBackend()

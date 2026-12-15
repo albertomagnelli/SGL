@@ -69,7 +69,7 @@ The SDL3-compatible gamepad mapping database is vendored as data in `lib/core/da
 
 ## Logging
 
-`SGL/Log.hpp` provides `std::format_string`, `std::source_location`, a stream interface (`LogStream`), level filtering, and sinks (`ConsoleSink`, `FileSink`, `PlatformDebugSink`, `CallbackSink`). Macro example: `SGL_LOG_INFO("value {}", 42)`. `ConsoleSink` uses ANSI colors per level; each line starts with date, time, log level, file, and line number, followed by the message.
+`SGL/Log.hpp` provides `std::format_string`, `std::source_location`, a stream interface (`LogStream`), level filtering, and sinks (`ConsoleSink`, `FileSink`, `PlatformDebugSink`, `CallbackSink`). Macro example: `SLOGI("value {}", 42)`. `ConsoleSink` uses ANSI colors per level; each line starts with date, time, log level, file, and line number, followed by the message.
 
 ## CI
 

@@ -30,7 +30,7 @@ int main(int argc, char** argv)
 
     if (!gl::glBegin || !gl::glEnd || !gl::glVertex3f || !gl::glOrtho)
     {
-        SGL_LOG_ERROR("Compatibility functions not loaded - no immediate mode available");
+        SLOGE("Compatibility functions not loaded - no immediate mode available");
         DestroyWindow();
         return 1;
     }

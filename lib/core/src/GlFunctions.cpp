@@ -2145,7 +2145,7 @@ void (SGL_GLAPI *glWindowPos3sv)(const i16 *v) = nullptr;
     {
         if (!resolver)
         {
-            SGL_LOG_ERROR("No OpenGL resolver supplied");
+            SLOGE("No OpenGL resolver supplied");
             return false;
         }
         Shutdown();
@@ -2157,7 +2157,7 @@ void (SGL_GLAPI *glWindowPos3sv)(const i16 *v) = nullptr;
             store(entry, address);
             if (!address && missing < 5)
             {
-                SGL_LOG_WARNING("OpenGL entry point {} is unavailable", entry.name);
+                SLOGW("OpenGL entry point {} is unavailable", entry.name);
             }
             if (!address)
             {
@@ -2180,7 +2180,7 @@ void (SGL_GLAPI *glWindowPos3sv)(const i16 *v) = nullptr;
             glGetIntegerv(0x821c, &minor);
             g_version = {major, minor};
         }
-        SGL_LOG_INFO("OpenGL loader: {} core entries, {} unavailable, version {}.{}, profile {}",
+        SLOGI("OpenGL loader: {} core entries, {} unavailable, version {}.{}, profile {}",
                      kCoreEntries.size(), missing, g_version.major, g_version.minor,
                      g_profile == GlProfile::Core ? "Core" : "Compatibility");
         return missing == 0;

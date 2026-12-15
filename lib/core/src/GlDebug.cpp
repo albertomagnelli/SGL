@@ -16,17 +16,17 @@ namespace SGL
             switch (severity)
             {
                 case gl::GL_DEBUG_SEVERITY_HIGH:
-                    SGL_LOG_ERROR("OpenGL error [type {}, id {}]: {}", type, id, text);
+                    SLOGE("OpenGL error [type {}, id {}]: {}", type, id, text);
                     break;
                 case gl::GL_DEBUG_SEVERITY_MEDIUM:
-                    SGL_LOG_WARNING("OpenGL warning [type {}, id {}]: {}", type, id, text);
+                    SLOGW("OpenGL warning [type {}, id {}]: {}", type, id, text);
                     break;
                 case gl::GL_DEBUG_SEVERITY_LOW:
                 case gl::GL_DEBUG_SEVERITY_NOTIFICATION:
-                    SGL_LOG_DEBUG("OpenGL note [type {}, id {}]: {}", type, id, text);
+                    SLOGD("OpenGL note [type {}, id {}]: {}", type, id, text);
                     break;
                 default:
-                    SGL_LOG_DEBUG("OpenGL message [type {}, id {}]: {}", type, id, text);
+                    SLOGD("OpenGL message [type {}, id {}]: {}", type, id, text);
                     break;
             }
         }
@@ -36,14 +36,14 @@ namespace SGL
     {
         if (!debugRequested || !gl::glDebugMessageCallback || !gl::glEnable || !gl::glDebugMessageControl)
         {
-            SGL_LOG_INFO("OpenGL debug output inactive (feature or request missing)");
+            SLOGI("OpenGL debug output inactive (feature or request missing)");
             return;
         }
         gl::glEnable(gl::GL_DEBUG_OUTPUT);
         gl::glEnable(gl::GL_DEBUG_OUTPUT_SYNCHRONOUS);
         gl::glDebugMessageCallback(&debugCallback, nullptr);
         gl::glDebugMessageControl(gl::GL_DONT_CARE, gl::GL_DONT_CARE, gl::GL_DONT_CARE, 0, nullptr, 1);
-        SGL_LOG_INFO("OpenGL debug context active, messages go to the logger");
+        SLOGI("OpenGL debug context active, messages go to the logger");
     }
 #else
     void SetupGlDebug(bool)

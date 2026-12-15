@@ -40,22 +40,22 @@ int main(int argc, char** argv)
         }
     });
 
-    SGL_LOG_TRACE("Trace with {} and {}", 1, 2.5);
-    SGL_LOG_DEBUG("Debug with source_location");
-    SGL_LOG_INFO("Info: {}", "format_string");
-    SGL_LOG_WARNING("Warning: {}", 42);
-    SGL_LOG_ERROR("Error: {}", "Test");
+    SLOGT("Trace with {} and {}", 1, 2.5);
+    SLOGD("Debug with source_location");
+    SLOGI("Info: {}", "format_string");
+    SLOGW("Warning: {}", 42);
+    SLOGE("Error: {}", "Test");
     logger.stream(LogLevel::Info) << "Stream style " << 7 << " done";
 
     for (i32 frame = 0; frame < options->frames; ++frame)
     {
         if (frame % 20 == 0)
         {
-            SGL_LOG_INFO("Frame {}", frame);
+            SLOGI("Frame {}", frame);
         }
     }
     background.request_stop();
     background.join();
-    SGL_LOG_INFO("Logging example finished");
+    SLOGI("Logging example finished");
     return 0;
 }

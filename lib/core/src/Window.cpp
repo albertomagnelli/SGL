@@ -34,32 +34,32 @@ namespace SGL
             delete m_backend;
             m_backend = nullptr;
         }
-        SGL_LOG_INFO("Window and all resources released");
+        SLOGI("Window and all resources released");
     }
 
     bool Window::create(const WindowConfig& config)
     {
         if (g_pWindow)
         {
-            SGL_LOG_WARNING("A window already exists - second window rejected");
+            SLOGW("A window already exists - second window rejected");
             return false;
         }
 
         auto backend = createBackend();
         if (!backend)
         {
-            SGL_LOG_ERROR("No platform backend available");
+            SLOGE("No platform backend available");
             return false;
         }
         if (!backend->init(config))
         {
-            SGL_LOG_ERROR("System initialization failed");
+            SLOGE("System initialization failed");
             return false;
         }
         if (!backend->createWindow(config))
         {
             backend->shutdown();
-            SGL_LOG_ERROR("Window could not be created");
+            SLOGE("Window could not be created");
             return false;
         }
 
@@ -67,7 +67,7 @@ namespace SGL
                                        config.debugContext};
         if (!gl::Initialize(glConfig, backend->glResolver()))
         {
-            SGL_LOG_WARNING("Not all OpenGL functions could be loaded");
+            SLOGW("Not all OpenGL functions could be loaded");
         }
         SetupGlDebug(config.debugContext);
 

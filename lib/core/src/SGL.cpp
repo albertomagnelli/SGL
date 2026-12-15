@@ -27,7 +27,7 @@ namespace SGL
             if (!reported)
             {
                 reported = true;
-                SGL_LOG_WARNING("API call without a window - neutral values are returned");
+                SLOGW("API call without a window - neutral values are returned");
             }
             return true;
         }

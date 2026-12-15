@@ -701,7 +701,7 @@ namespace SGL
         m_app = [NSApplication sharedApplication];
         if (!m_app)
         {
-            SGL_LOG_ERROR("macOS backend: failed to create NSApplication.");
+            SLOGE("macOS backend: failed to create NSApplication.");
             return false;
         }
         [m_app setActivationPolicy:NSApplicationActivationPolicyRegular];
@@ -714,7 +714,7 @@ namespace SGL
         m_hidManager = IOHIDManagerCreate(kCFAllocatorDefault, kIOHIDOptionsTypeNone);
         if (!m_hidManager)
         {
-            SGL_LOG_ERROR("macOS backend: failed to create IOHIDManager.");
+            SLOGE("macOS backend: failed to create IOHIDManager.");
             return false;
         }
 
@@ -722,7 +722,7 @@ namespace SGL
         CFMutableDictionaryRef gamepad = CreateMatchingDictionary(kHIDUsage_GD_GamePad);
         if (!joystick || !gamepad)
         {
-            SGL_LOG_ERROR("macOS backend: failed to create HID matching dictionaries.");
+            SLOGE("macOS backend: failed to create HID matching dictionaries.");
             if (joystick) CFRelease(joystick);
             if (gamepad) CFRelease(gamepad);
             return false;
@@ -732,7 +732,7 @@ namespace SGL
                                             &kCFTypeArrayCallBacks);
         if (!matching)
         {
-            SGL_LOG_ERROR("macOS backend: failed to create HID matching array.");
+            SLOGE("macOS backend: failed to create HID matching array.");
             CFRelease(joystick);
             CFRelease(gamepad);
             return false;
@@ -748,11 +748,11 @@ namespace SGL
         const IOReturn opened = IOHIDManagerOpen(m_hidManager, kIOHIDOptionsTypeNone);
         if (opened != kIOReturnSuccess)
         {
-            SGL_LOG_WARNING("macOS backend: IOHIDManagerOpen failed (code {}).", opened);
+            SLOGW("macOS backend: IOHIDManagerOpen failed (code {}).", opened);
         }
 
         m_initialized = true;
-        SGL_LOG_INFO("macOS backend: NSApplication and HID subsystem initialized.");
+        SLOGI("macOS backend: NSApplication and HID subsystem initialized.");
         return true;
     }
 
@@ -760,7 +760,7 @@ namespace SGL
     {
         if (m_hasWindow)
         {
-            SGL_LOG_WARNING("macOS backend: a window already exists.");
+            SLOGW("macOS backend: a window already exists.");
             return false;
         }
 
@@ -806,7 +806,7 @@ namespace SGL
         m_pixelFormat = [[NSOpenGLPixelFormat alloc] initWithAttributes:attributes];
         if (!m_pixelFormat)
         {
-            SGL_LOG_ERROR("macOS backend: failed to create NSOpenGLPixelFormat.");
+            SLOGE("macOS backend: failed to create NSOpenGLPixelFormat.");
             return false;
         }
 
@@ -819,7 +819,7 @@ namespace SGL
         m_glContext = [[NSOpenGLContext alloc] initWithFormat:m_pixelFormat shareContext:nil];
         if (!m_glContext)
         {
-            SGL_LOG_ERROR("macOS backend: failed to create NSOpenGLContext.");
+            SLOGE("macOS backend: failed to create NSOpenGLContext.");
             releaseGl();
             return false;
         }
@@ -853,7 +853,7 @@ namespace SGL
                                                    defer:NO];
         if (!m_window)
         {
-            SGL_LOG_ERROR("macOS backend: failed to create NSWindow.");
+            SLOGE("macOS backend: failed to create NSWindow.");
             releaseGl();
             return false;
         }
@@ -888,7 +888,7 @@ namespace SGL
 
         m_hasWindow = true;
         m_shouldClose = false;
-        SGL_LOG_INFO("macOS backend: window {}x{} created (samples: {}, profile: {}).",
+        SLOGI("macOS backend: window {}x{} created (samples: {}, profile: {}).",
                      width, height, m_samples,
                      config.profile == GlProfile::Core ? "Core 4.1" : "Legacy 2.1");
         return true;
@@ -977,7 +977,7 @@ namespace SGL
                                                   encoding:NSUTF8StringEncoding];
         if (!string)
         {
-            SGL_LOG_WARNING("macOS backend: cannot decode the window title as UTF-8.");
+            SLOGW("macOS backend: cannot decode the window title as UTF-8.");
             return;
         }
         [m_window setTitle:string];
@@ -1100,7 +1100,7 @@ namespace SGL
     {
         if (!m_window)
         {
-            SGL_LOG_DEBUG("macOS backend: ignoring window attribute {} without a native window.",
+            SLOGD("macOS backend: ignoring window attribute {} without a native window.",
                           static_cast<i32>(attrib));
             return;
         }
@@ -1116,7 +1116,7 @@ namespace SGL
                 }
                 else
                 {
-                    SGL_LOG_DEBUG("macOS backend: cannot unfocus a window; ignoring request.");
+                    SLOGD("macOS backend: cannot unfocus a window; ignoring request.");
                 }
                 break;
             case WindowAttrib::Iconified:
@@ -1141,7 +1141,7 @@ namespace SGL
                 }
                 @catch (NSException*)
                 {
-                    SGL_LOG_DEBUG("macOS backend: AppKit rejected the resizable style change.");
+                    SLOGD("macOS backend: AppKit rejected the resizable style change.");
                 }
                 break;
             case WindowAttrib::Decorated:
@@ -1158,7 +1158,7 @@ namespace SGL
                 }
                 @catch (NSException*)
                 {
-                    SGL_LOG_DEBUG("macOS backend: AppKit rejected the decoration style change.");
+                    SLOGD("macOS backend: AppKit rejected the decoration style change.");
                 }
                 break;
             case WindowAttrib::Floating:
@@ -1190,7 +1190,7 @@ namespace SGL
                 [m_window setOpaque:(value ? NO : YES)];
                 break;
             default:
-                SGL_LOG_DEBUG("macOS backend: window attribute {} cannot be set; ignoring.",
+                SLOGD("macOS backend: window attribute {} cannot be set; ignoring.",
                               static_cast<i32>(attrib));
                 break;
         }
@@ -1370,7 +1370,7 @@ namespace SGL
             NSPasteboard* board = [NSPasteboard generalPasteboard];
             if (!board)
             {
-                SGL_LOG_DEBUG("macOS backend: the pasteboard is unavailable.");
+                SLOGD("macOS backend: the pasteboard is unavailable.");
                 return;
             }
             [board clearContents];
@@ -1380,14 +1380,14 @@ namespace SGL
                                                       encoding:NSUTF8StringEncoding];
             if (!string)
             {
-                SGL_LOG_WARNING("macOS backend: cannot decode clipboard text as UTF-8.");
+                SLOGW("macOS backend: cannot decode clipboard text as UTF-8.");
                 return;
             }
             const BOOL written = [board setString:string forType:NSPasteboardTypeString];
             SGL_RELEASE(string);
             if (!written)
             {
-                SGL_LOG_DEBUG("macOS backend: writing to the pasteboard failed.");
+                SLOGD("macOS backend: writing to the pasteboard failed.");
             }
         }
     }
@@ -1515,7 +1515,7 @@ namespace SGL
     void BackendMac::requestClose() noexcept
     {
         m_shouldClose = true;
-        SGL_LOG_INFO("macOS backend: window close requested.");
+        SLOGI("macOS backend: window close requested.");
     }
 
     // ---------------------------------------------------------------------
@@ -1574,7 +1574,7 @@ namespace SGL
         }
         if (slot < 0)
         {
-            SGL_LOG_WARNING("macOS backend: no free {} slot for HID device.",
+            SLOGW("macOS backend: no free {} slot for HID device.",
                             gamepad ? "gamepad" : "joystick");
             return;
         }
@@ -1595,7 +1595,7 @@ namespace SGL
         const IOReturn opened = IOHIDDeviceOpen(device, kIOHIDOptionsTypeNone);
         if (opened != kIOReturnSuccess)
         {
-            SGL_LOG_WARNING("macOS backend: IOHIDDeviceOpen failed (code {}).", opened);
+            SLOGW("macOS backend: IOHIDDeviceOpen failed (code {}).", opened);
         }
 
         if (gamepad)
@@ -1604,7 +1604,7 @@ namespace SGL
             state = GamepadState{};
             state.connected = true;
             CopyHidDeviceName(device, state.name);
-            SGL_LOG_INFO("macOS backend: gamepad '{}' connected to slot {}.",
+            SLOGI("macOS backend: gamepad '{}' connected to slot {}.",
                          state.name, slot);
         }
         else
@@ -1613,7 +1613,7 @@ namespace SGL
             state = JoystickState{};
             state.connected = true;
             CopyHidDeviceName(device, state.name);
-            SGL_LOG_INFO("macOS backend: joystick '{}' connected to slot {}.",
+            SLOGI("macOS backend: joystick '{}' connected to slot {}.",
                          state.name, slot);
         }
     }
@@ -1659,7 +1659,7 @@ namespace SGL
             m_joystickSlotUsed[static_cast<usize>(entry.slot)] = false;
             m_joystickStates[static_cast<usize>(entry.slot)] = JoystickState{};
         }
-        SGL_LOG_INFO("macOS backend: HID device at slot {} removed.", entry.slot);
+        SLOGI("macOS backend: HID device at slot {} removed.", entry.slot);
 
         CFRelease(device);
         m_hidDevices.erase(m_hidDevices.begin() + static_cast<std::ptrdiff_t>(index));
@@ -1799,7 +1799,7 @@ namespace SGL
         // the backend manages the force feedback handles in this table.
         if (device < 0 || device >= kForceDeviceCount)
         {
-            SGL_LOG_ERROR("macOS backend: invalid force feedback device index {}.", device);
+            SLOGE("macOS backend: invalid force feedback device index {}.", device);
             return false;
         }
         if (m_forceDevices[static_cast<usize>(device)].open)
@@ -1820,28 +1820,28 @@ namespace SGL
         }
         if (!target)
         {
-            SGL_LOG_WARNING("macOS backend: no HID device for force feedback index {}.", device);
+            SLOGW("macOS backend: no HID device for force feedback index {}.", device);
             return false;
         }
 
         const io_service_t service = IOHIDDeviceGetService(target);
         if (service == IO_OBJECT_NULL || FFIsForceFeedback(service) != FF_OK)
         {
-            SGL_LOG_WARNING("macOS backend: device {} reports no force feedback.", device);
+            SLOGW("macOS backend: device {} reports no force feedback.", device);
             return false;
         }
 
         FFDeviceObjectReference reference = nullptr;
         if (FFCreateDevice(service, &reference) != FF_OK || !reference)
         {
-            SGL_LOG_ERROR("macOS backend: FFCreateDevice for device {} failed.", device);
+            SLOGE("macOS backend: FFCreateDevice for device {} failed.", device);
             return false;
         }
         FFCAPABILITIES capabilities{};
         if (FFDeviceGetForceFeedbackCapabilities(reference, &capabilities) != FF_OK)
         {
             FFReleaseDevice(reference);
-            SGL_LOG_ERROR("macOS backend: cannot read force feedback capabilities of device {}.", device);
+            SLOGE("macOS backend: cannot read force feedback capabilities of device {}.", device);
             return false;
         }
 
@@ -1851,7 +1851,7 @@ namespace SGL
         entry.hidDevice = target;
         entry.capabilities = capabilities;
         entry.open = true;
-        SGL_LOG_INFO("macOS backend: force feedback opened on device {} (effect mask {:#x}).",
+        SLOGI("macOS backend: force feedback opened on device {} (effect mask {:#x}).",
                      device, capabilities.supportedEffects);
         return true;
     }
@@ -1912,12 +1912,12 @@ namespace SGL
     {
         if (!hasForceDevice(device))
         {
-            SGL_LOG_WARNING("macOS backend: force feedback device {} is not open.", device);
+            SLOGW("macOS backend: force feedback device {} is not open.", device);
             return false;
         }
         if (!supportsForceEffect(device, ForceEffect::Rumble))
         {
-            SGL_LOG_WARNING("macOS backend: device {} does not support sine effects.", device);
+            SLOGW("macOS backend: device {} does not support sine effects.", device);
             return false;
         }
 
@@ -1962,14 +1962,14 @@ namespace SGL
             if (FFDeviceCreateEffect(entry.device, kFFEffectType_Sine_ID, &definition, &effect) != FF_OK ||
                 !effect)
             {
-                SGL_LOG_WARNING("macOS backend: cannot create force feedback effect on device {}.", device);
+                SLOGW("macOS backend: cannot create force feedback effect on device {}.", device);
                 stopEffects(entry);
                 return false;
             }
             entry.effects[i] = effect;
             if (FFEffectStart(effect, 1, 0) != FF_OK)
             {
-                SGL_LOG_WARNING("macOS backend: cannot start force feedback effect on device {}.", device);
+                SLOGW("macOS backend: cannot start force feedback effect on device {}.", device);
                 stopEffects(entry);
                 return false;
             }
@@ -2102,7 +2102,7 @@ namespace SGL
         m_hasWindow = false;
         m_initialized = false;
         m_app = nullptr;
-        SGL_LOG_INFO("macOS backend: all resources released in reverse order.");
+        SLOGI("macOS backend: all resources released in reverse order.");
     }
 }
 

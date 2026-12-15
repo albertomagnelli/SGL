@@ -35,7 +35,7 @@ int main(int argc, char** argv)
                     if (PlayRumble(slot, 0.4f, 0.8f, 0.3f))
                     {
                         ++rumbleCount;
-                        SGL_LOG_INFO("Test rumble active on pad {} for 300 ms", slot);
+                        SLOGI("Test rumble active on pad {} for 300 ms", slot);
                         // Keep the window alive so atexit/closeForceFeedback cannot
                         // remove the effect before its playback duration has elapsed.
                         std::this_thread::sleep_for(std::chrono::milliseconds(350));
@@ -46,14 +46,14 @@ int main(int argc, char** argv)
 
         if (frame % 30 == 0)
         {
-            SGL_LOG_INFO("Frame {}: {} gamepads, {} joysticks", frame,
+            SLOGI("Frame {}: {} gamepads, {} joysticks", frame,
                          GetGamepadCount(), GetJoystickCount());
             for (i32 slot = 0; slot < InputSystem::kJoystickCount; ++slot)
             {
                 const JoystickState stick = GetJoystickState(slot);
                 if (stick.connected)
                 {
-                    SGL_LOG_INFO("  Joystick {}: '{}', axis0={:.2f}, hat0={}", slot, stick.name,
+                    SLOGI("  Joystick {}: '{}', axis0={:.2f}, hat0={}", slot, stick.name,
                                  GetJoystickAxis(slot, 0),
                                  static_cast<i32>(GetJoystickHat(slot, 0)));
                 }
@@ -61,7 +61,7 @@ int main(int argc, char** argv)
             if (GetGamepadCount() == 0 && GetJoystickCount() == 0 && !noDeviceReported)
             {
                 noDeviceReported = true;
-                SGL_LOG_INFO("No gamepad/joystick detected (check evdev permissions)");
+                SLOGI("No gamepad/joystick detected (check evdev permissions)");
             }
         }
 
@@ -72,7 +72,7 @@ int main(int argc, char** argv)
                 if (PlayRumble(slot, 0.35f, 0.65f, 0.2f))
                 {
                     ++rumbleCount;
-                    SGL_LOG_INFO("Rumble active on pad {} for 200 ms", slot);
+                    SLOGI("Rumble active on pad {} for 200 ms", slot);
                     std::this_thread::sleep_for(std::chrono::milliseconds(250));
                 }
             }
@@ -85,7 +85,7 @@ int main(int argc, char** argv)
     }
 
     const auto end = std::chrono::steady_clock::now();
-    SGL_LOG_INFO("Successful rumble calls: {}", rumbleCount);
+    SLOGI("Successful rumble calls: {}", rumbleCount);
     PrintSummary(*options, std::chrono::duration<f64, std::milli>(end - start).count());
     DestroyWindow();
     return 0;

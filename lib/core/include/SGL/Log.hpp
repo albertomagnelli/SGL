@@ -169,9 +169,9 @@ namespace SGL
 }
 
 // Macros capture the real call site - a default argument would point to the macro location here.
-#define SGL_LOG_TRACE(...) SGL::Logger::instance().logAt(SGL::LogLevel::Trace, std::source_location::current(), __VA_ARGS__)
-#define SGL_LOG_DEBUG(...) SGL::Logger::instance().logAt(SGL::LogLevel::Debug, std::source_location::current(), __VA_ARGS__)
-#define SGL_LOG_INFO(...)  SGL::Logger::instance().logAt(SGL::LogLevel::Info, std::source_location::current(), __VA_ARGS__)
-#define SGL_LOG_WARNING(...) SGL::Logger::instance().logAt(SGL::LogLevel::Warning, std::source_location::current(), __VA_ARGS__)
-#define SGL_LOG_ERROR(...)   SGL::Logger::instance().logAt(SGL::LogLevel::Error, std::source_location::current(), __VA_ARGS__)
-#define SGL_LOG_CRITICAL(...) SGL::Logger::instance().logAt(SGL::LogLevel::Critical, std::source_location::current(), __VA_ARGS__)
+#define SLOGT(...) SGL::Logger::instance().logAt(SGL::LogLevel::Trace, std::source_location::current(), __VA_ARGS__)
+#define SLOGD(...) SGL::Logger::instance().logAt(SGL::LogLevel::Debug, std::source_location::current(), __VA_ARGS__)
+#define SLOGI(...)  SGL::Logger::instance().logAt(SGL::LogLevel::Info, std::source_location::current(), __VA_ARGS__)
+#define SLOGW(...) SGL::Logger::instance().logAt(SGL::LogLevel::Warning, std::source_location::current(), __VA_ARGS__)
+#define SLOGE(...)   SGL::Logger::instance().logAt(SGL::LogLevel::Error, std::source_location::current(), __VA_ARGS__)
+#define SLOGC(...) SGL::Logger::instance().logAt(SGL::LogLevel::Critical, std::source_location::current(), __VA_ARGS__)

@@ -264,7 +264,7 @@ namespace SGL
             m_mappings = std::move(loaded);
             return true;
         }
-        SGL_LOG_WARNING("SDL gamepad mapping database not found; using raw evdev button mapping");
+        SLOGW("SDL gamepad mapping database not found; using raw evdev button mapping");
         return false;
     }
 
