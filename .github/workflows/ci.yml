@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    name: Linux (build + tests, Xvfb for device tests)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libx11-dev libgl1-mesa-dev libglx-dev xvfb
+
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DSGL_BUILD_TESTS=ON
+          -DSGL_BUILD_GL_TESTS=ON
+          -DSGL_BUILD_EXAMPLES=ON
+
+      - name: Build
+        run: cmake --build build -j2
+
+      - name: Core tests (headless)
+        run: ctest --test-dir build --output-on-failure -R sgl_core_tests
+
+      - name: OpenGL / device tests (Xvfb, software renderer)
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a ctest --test-dir build --output-on-failure -R sgl_gl_tests
+
+  linux-asan:
+    name: Linux (ASan + UBSan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libx11-dev libgl1-mesa-dev libglx-dev xvfb
+
+      - name: Configure with sanitizers
+        run: >
+          cmake -S . -B build-asan -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g"
+          -DSGL_BUILD_TESTS=ON
+          -DSGL_BUILD_GL_TESTS=ON
+          -DSGL_BUILD_EXAMPLES=ON
+
+      - name: Build with sanitizers
+        run: cmake --build build-asan -j2
+
+      - name: Sanitized tests
+        env:
+          ASAN_OPTIONS: "detect_leaks=1"
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a ctest --test-dir build-asan --output-on-failure
+
+  windows:
+    name: Windows (MSVC, build + core tests)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: >
+          cmake -S . -B build -G "Visual Studio 17 2022"
+          -DSGL_BUILD_TESTS=ON
+          -DSGL_BUILD_GL_TESTS=OFF
+          -DSGL_BUILD_EXAMPLES=ON
+
+      - name: Build
+        run: cmake --build build --config Debug
+
+      - name: Core tests
+        run: ctest --test-dir build -C Debug --output-on-failure -R sgl_core_tests
+
+  macos:
+    name: macOS (build + core tests)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DSGL_BUILD_TESTS=ON
+          -DSGL_BUILD_GL_TESTS=OFF
+          -DSGL_BUILD_EXAMPLES=ON
+
+      - name: Build
+        run: cmake --build build -j2
+
+      - name: Core tests
+        run: ctest --test-dir build --output-on-failure -R sgl_core_tests
