@@ -14,7 +14,7 @@ target_link_libraries(sgl_core_tests PRIVATE libSGL Catch2::Catch2WithMain)
 add_test(NAME sgl_core_tests COMMAND sgl_core_tests)
 
 if(SGL_BUILD_GL_TESTS)
-    add_executable(sgl_gl_tests test_gl_context.cpp)
+    add_executable(sgl_gl_tests test_gl_context.cpp test_window_api.cpp)
     target_link_libraries(sgl_gl_tests PRIVATE libSGL Catch2::Catch2WithMain)
     add_test(NAME sgl_gl_tests COMMAND sgl_gl_tests)
     set_tests_properties(sgl_gl_tests PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED|Skipped")

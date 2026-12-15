@@ -55,6 +55,8 @@ Only one window: a second `CreateWindow` call returns `false` and logs a warning
 
 ## Window state API
 
+Full reference: [`docs/window_api.md`](../../docs/window_api.md).
+
 `Core.hpp` provides the classic window facade: `IsWindowReady`, `SetWindowShouldClose`, `CloseWindow`, `SetCloseKey`, `IsWindowFocused/Minimized/Maximized/Hidden/Hovered/Fullscreen`, `IsWindowState`/`SetWindowState`/`ClearWindowState`, `SetWindowPosition/Size/Opacity/MinSize/MaxSize/SizeLimits`, `ShowWindow`, `HideWindow`, `SetWindowFocused`, `MinimizeWindow`, `MaximizeWindow`, `RestoreWindow`, `RequestWindowAttention`, `ToggleFullscreen`, clipboard access, DPI scale and native handle. `Window` exposes the same operations as camelCase methods. Event callbacks are not ported; input is polled.
 
 ## OpenGL namespace

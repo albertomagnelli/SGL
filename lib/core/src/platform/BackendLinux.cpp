@@ -796,9 +796,19 @@ namespace SGL
         {
             if (m_display && m_xWindow)
             {
+                // A focus request on a not-yet-mapped window is rejected by X11;
+                // keep that error local instead of terminating the process.
+                auto* previousHandler = XSetErrorHandler(&SilentXErrorHandler);
+                g_glxError = 0;
+                XSync(m_display, False);
                 XSetInputFocus(m_display, m_xWindow, RevertToParent, CurrentTime);
                 XRaiseWindow(m_display, m_xWindow);
-                XFlush(m_display);
+                XSync(m_display, False);
+                XSetErrorHandler(previousHandler);
+                if (g_glxError != 0)
+                {
+                    SGL_LOG_DEBUG("X11 rejected the focus request");
+                }
             }
         }
 
