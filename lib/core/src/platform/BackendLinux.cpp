@@ -25,6 +25,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 #include <memory>
 #include <string>
 #include <vector>
@@ -35,6 +36,15 @@ namespace SGL
     {
         constexpr u16 kNoIndex = 0xffff;
         constexpr usize kPathSize = 96;
+
+        i32 g_glxError{0};
+
+        // GLX errors during context negotiation must not terminate the process.
+        int SilentXErrorHandler(Display*, XErrorEvent* error)
+        {
+            g_glxError = error->error_code;
+            return 0;
+        }
 
         [[nodiscard]] bool IsBitSet(const u8* bits, u32 bit) noexcept
         {
@@ -343,29 +353,70 @@ namespace SGL
             using CreateAttribsFn = GLXContext (*)(Display*, GLXFBConfig, GLXContext, Bool, const i32*);
             auto createAttribs = reinterpret_cast<CreateAttribsFn>(
                 glXGetProcAddress(reinterpret_cast<const GLubyte*>("glXCreateContextAttribsARB")));
+
+            const i32 minMajor = config.profile == GlProfile::Core ? 3 : 2;
+            const i32 minMinor = config.profile == GlProfile::Core ? 2 : 1;
+            std::vector<std::pair<i32, i32>> versionen;
+            for (i32 major = config.glVersion.major; major >= minMajor; --major)
+            {
+                const i32 minorStart = major == config.glVersion.major ? config.glVersion.minor : 9;
+                for (i32 minor = minorStart; minor >= 0; --minor)
+                {
+                    if (major == minMajor && minor < minMinor)
+                    {
+                        break;
+                    }
+                    versionen.emplace_back(major, minor);
+                }
+            }
+
+            auto* previousHandler = XSetErrorHandler(&SilentXErrorHandler);
+            GlVersion negotiated{0, 0};
             if (createAttribs)
             {
-                std::vector<i32> ctxAttribute{
-                    GLX_CONTEXT_MAJOR_VERSION_ARB, config.glVersion.major,
-                    GLX_CONTEXT_MINOR_VERSION_ARB, config.glVersion.minor,
-                    GLX_CONTEXT_PROFILE_MASK_ARB,
-                    config.profile == GlProfile::Core ? GLX_CONTEXT_CORE_PROFILE_BIT_ARB
-                                                      : GLX_CONTEXT_COMPATIBILITY_PROFILE_BIT_ARB,
-                    GLX_CONTEXT_FLAGS_ARB,
+                for (const auto& [major, minor] : versionen)
+                {
+                    const std::array<i32, 9> ctxAttribute{
+                        GLX_CONTEXT_MAJOR_VERSION_ARB, major,
+                        GLX_CONTEXT_MINOR_VERSION_ARB, minor,
+                        GLX_CONTEXT_PROFILE_MASK_ARB,
+                        config.profile == GlProfile::Core ? GLX_CONTEXT_CORE_PROFILE_BIT_ARB
+                                                          : GLX_CONTEXT_COMPATIBILITY_PROFILE_BIT_ARB,
+                        GLX_CONTEXT_FLAGS_ARB,
 #ifndef NDEBUG
-                    config.debugContext ? GLX_CONTEXT_DEBUG_BIT_ARB : 0,
+                        config.debugContext ? GLX_CONTEXT_DEBUG_BIT_ARB : 0,
 #else
-                    0,
+                        0,
 #endif
-                    None
-                };
-                m_context = createAttribs(m_display, configs[0], nullptr, True, ctxAttribute.data());
+                        None
+                    };
+                    g_glxError = 0;
+                    m_context = createAttribs(m_display, configs[0], nullptr, True, ctxAttribute.data());
+                    XSync(m_display, False);
+                    if (m_context && g_glxError == 0)
+                    {
+                        negotiated = {major, minor};
+                        break;
+                    }
+                    if (m_context)
+                    {
+                        glXDestroyContext(m_display, m_context);
+                        m_context = nullptr;
+                    }
+                }
             }
             if (!m_context)
             {
                 SGL_LOG_WARNING("GLX_ARB_create_context not usable, falling back to legacy context");
+                g_glxError = 0;
                 m_context = glXCreateContext(m_display, visual, nullptr, True);
+                XSync(m_display, False);
+                if (m_context && g_glxError == 0)
+                {
+                    negotiated = {2, 1};
+                }
             }
+            XSetErrorHandler(previousHandler);
             XFree(visual);
             XFree(configs);
 
@@ -378,9 +429,10 @@ namespace SGL
             XFlush(m_display);
             m_size = {config.width, config.height};
             m_framebufferSize = m_size;
-            SGL_LOG_INFO("Created X11 window 0x{:x} {}x{}, samples {}, profile {}",
+            SGL_LOG_INFO("Created X11 window 0x{:x} {}x{}, samples {}, profile {}, GLX {}.{}",
                          static_cast<u64>(m_xWindow), config.width, config.height, samples,
-                         config.profile == GlProfile::Core ? "Core" : "Compatibility");
+                         config.profile == GlProfile::Core ? "Core" : "Compatibility",
+                         negotiated.major, negotiated.minor);
             return true;
         }
 

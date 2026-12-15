@@ -664,7 +664,7 @@ namespace SGL
         windowClass.style = CS_HREDRAW | CS_VREDRAW;
         windowClass.lpfnWndProc = &WndProc;
         windowClass.hInstance = m_hInstance;
-        windowClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        windowClass.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)); // IDC_ARROW as wide resource
         windowClass.lpszClassName = kWindowClassName;
         m_windowClass = RegisterClassExW(&windowClass);
         if (m_windowClass == 0)
