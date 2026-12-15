@@ -1929,7 +1929,7 @@ namespace SGL
         }
     }
 
-    void BackendWin32::setFullscreen(bool enable)
+    void BackendWin32::setFullscreen(bool enable) noexcept
     {
         if (m_hwnd == nullptr)
         {
