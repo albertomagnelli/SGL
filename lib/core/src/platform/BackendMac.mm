@@ -53,6 +53,9 @@ namespace SGL { class BackendMac; }
     SGL::BackendMac* m_backend;   // not owned
 }
 - (void)setBackend:(SGL::BackendMac*)backend;
+- (void)updateTrackingAreas;
+- (void)mouseEntered:(NSEvent*)event;
+- (void)mouseExited:(NSEvent*)event;
 @end
 
 @interface SGLWindowDelegate : NSObject <NSWindowDelegate>
@@ -60,6 +63,10 @@ namespace SGL { class BackendMac; }
     SGL::BackendMac* m_backend;   // not owned
 }
 - (void)setBackend:(SGL::BackendMac*)backend;
+- (void)windowDidBecomeKey:(NSNotification*)notification;
+- (void)windowDidResignKey:(NSNotification*)notification;
+- (void)windowDidEnterFullScreen:(NSNotification*)notification;
+- (void)windowDidExitFullScreen:(NSNotification*)notification;
 @end
 
 namespace SGL
@@ -296,11 +303,33 @@ namespace SGL
         bool createWindow(const WindowConfig& config) override;
         void pollEvents(InputSystem& input) override;
         void swapBuffers() override;
-        void setTitle(const char* title) override;
+        void setTitle(std::string_view title) override;
         [[nodiscard]] ivec2 windowSize() const noexcept override;
         [[nodiscard]] ivec2 framebufferSize() const noexcept override;
         [[nodiscard]] bool shouldClose() const noexcept override;
         [[nodiscard]] gl::ProcResolver glResolver() noexcept override;
+
+        [[nodiscard]] ivec2 screenSize() const noexcept override;
+        [[nodiscard]] bool getWindowState(WindowAttrib attrib) const noexcept override;
+        [[nodiscard]] i32 getWindowAttribute(WindowAttrib attrib) const noexcept override;
+        void setWindowState(WindowAttrib attrib, bool value) override;
+        void showWindow() override;
+        void hideWindow() override;
+        void focusWindow() override;
+        void iconifyWindow() override;
+        void maximizeWindow() override;
+        void restoreWindow() override;
+        void requestAttention() override;
+        void setWindowPosition(ivec2 position) override;
+        [[nodiscard]] ivec2 windowPosition() const noexcept override;
+        void setWindowSize(ivec2 size) override;
+        void setWindowSizeLimits(ivec2 minimum, ivec2 maximum) override;
+        void setWindowOpacity(f32 opacity) override;
+        [[nodiscard]] f32 windowOpacity() const noexcept override;
+        [[nodiscard]] vec2 contentScale() const noexcept override;
+        void setClipboardText(std::string_view text) override;
+        [[nodiscard]] std::string clipboardText() const override;
+        [[nodiscard]] NativeHandle nativeHandle() const noexcept override;
 
         [[nodiscard]] bool openForceFeedback(i32 device) override;
         [[nodiscard]] bool supportsForceEffect(i32 device, ForceEffect effect) const noexcept override;
@@ -315,6 +344,9 @@ namespace SGL
         void injectMouseMove(NSPoint point, CGFloat viewHeight) noexcept;
         void injectMouseButton(NSInteger buttonNumber, bool down) noexcept;
         void injectScroll(f32 deltaX, f32 deltaY, bool precise) noexcept;
+        void setFocused(bool focused) noexcept;
+        void setHovered(bool hovered) noexcept;
+        void setFullscreenState(bool fullscreen) noexcept;
         void requestClose() noexcept;
         void addHidDevice(IOHIDDeviceRef device) noexcept;
         void removeHidDevice(IOHIDDeviceRef device) noexcept;
@@ -358,6 +390,26 @@ namespace SGL
         bool m_shouldClose{false};
         bool m_shutdown{false};
         i32 m_samples{0};
+
+        // State flags supplement the native queries where AppKit offers none.
+        // Stored window values use top-left, point coordinates.
+        bool m_focused{false};
+        bool m_hovered{false};
+        bool m_visible{false};
+        bool m_iconified{false};
+        bool m_maximized{false};
+        bool m_fullscreen{false};
+        bool m_resizable{false};
+        bool m_decorated{true};
+        bool m_floating{false};
+        bool m_autoIconify{false};
+        bool m_focusOnShow{true};
+        bool m_mousePassthrough{false};
+        bool m_transparentFramebuffer{false};
+        ivec2 m_position{0, 0};
+        ivec2 m_minSize{0, 0};
+        ivec2 m_maxSize{0, 0};
+        f32 m_opacity{1.0f};
     };
 }
 
@@ -493,6 +545,47 @@ namespace SGL
                             precise != NO);
 }
 
+- (void)updateTrackingAreas
+{
+    [super updateTrackingAreas];
+    for (NSTrackingArea* area in [self trackingAreas])
+    {
+        if ([area owner] == self)
+        {
+            [self removeTrackingArea:area];
+        }
+    }
+    const NSTrackingAreaOptions options = static_cast<NSTrackingAreaOptions>(
+        NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways | NSTrackingInVisibleRect);
+    NSTrackingArea* area = [[NSTrackingArea alloc] initWithRect:[self bounds]
+                                                        options:options
+                                                          owner:self
+                                                       userInfo:nil];
+    if (area)
+    {
+        [self addTrackingArea:area];
+        SGL_RELEASE(area);
+    }
+}
+
+- (void)mouseEntered:(NSEvent*)event
+{
+    (void)event;
+    if (m_backend)
+    {
+        m_backend->setHovered(true);
+    }
+}
+
+- (void)mouseExited:(NSEvent*)event
+{
+    (void)event;
+    if (m_backend)
+    {
+        m_backend->setHovered(false);
+    }
+}
+
 @end
 
 @implementation SGLWindowDelegate
@@ -510,6 +603,42 @@ namespace SGL
         m_backend->requestClose();
     }
     return NO;   // The window stays alive until the backend's shutdown().
+}
+
+- (void)windowDidBecomeKey:(NSNotification*)notification
+{
+    (void)notification;
+    if (m_backend)
+    {
+        m_backend->setFocused(true);
+    }
+}
+
+- (void)windowDidResignKey:(NSNotification*)notification
+{
+    (void)notification;
+    if (m_backend)
+    {
+        m_backend->setFocused(false);
+    }
+}
+
+- (void)windowDidEnterFullScreen:(NSNotification*)notification
+{
+    (void)notification;
+    if (m_backend)
+    {
+        m_backend->setFullscreenState(true);
+    }
+}
+
+- (void)windowDidExitFullScreen:(NSNotification*)notification
+{
+    (void)notification;
+    if (m_backend)
+    {
+        m_backend->setFullscreenState(false);
+    }
 }
 
 @end
@@ -836,13 +965,23 @@ namespace SGL
         }
     }
 
-    void BackendMac::setTitle(const char* title)
+    void BackendMac::setTitle(std::string_view title)
     {
         if (!m_window)
         {
             return;
         }
-        [m_window setTitle:[NSString stringWithUTF8String:(title ? title : "")]];
+        const void* bytes = title.empty() ? "" : title.data();
+        NSString* string = [[NSString alloc] initWithBytes:bytes
+                                                    length:title.size()
+                                                  encoding:NSUTF8StringEncoding];
+        if (!string)
+        {
+            SGL_LOG_WARNING("macOS backend: cannot decode the window title as UTF-8.");
+            return;
+        }
+        [m_window setTitle:string];
+        SGL_RELEASE(string);
     }
 
     ivec2 BackendMac::windowSize() const noexcept
@@ -871,6 +1010,428 @@ namespace SGL
     gl::ProcResolver BackendMac::glResolver() noexcept
     {
         return &ResolveGlProc;
+    }
+
+    // ---------------------------------------------------------------------
+    // Window state API
+    // ---------------------------------------------------------------------
+
+    ivec2 BackendMac::screenSize() const noexcept
+    {
+        NSScreen* screen = m_window ? [m_window screen] : nil;
+        if (!screen)
+        {
+            screen = [NSScreen mainScreen];
+        }
+        if (!screen)
+        {
+            return {0, 0};
+        }
+        const NSRect frame = [screen frame];
+        const CGFloat scale = [screen backingScaleFactor];
+        const f64 factor = (scale > 0.0 && std::isfinite(scale))
+                               ? static_cast<f64>(scale) : 1.0;
+        return {static_cast<i32>(std::lround(static_cast<f64>(frame.size.width) * factor)),
+                static_cast<i32>(std::lround(static_cast<f64>(frame.size.height) * factor))};
+    }
+
+    bool BackendMac::getWindowState(WindowAttrib attrib) const noexcept
+    {
+        const NSWindowStyleMask style = m_window ? [m_window styleMask]
+                                                 : static_cast<NSWindowStyleMask>(0);
+        switch (attrib)
+        {
+            case WindowAttrib::Focused:
+                return m_focused || (m_window && [m_window isKeyWindow]);
+            case WindowAttrib::Hovered:
+                return m_hovered;
+            case WindowAttrib::Visible:
+                return m_window ? ([m_window isVisible] && ![m_window isMiniaturized])
+                                : m_visible;
+            case WindowAttrib::Iconified:
+                return m_window ? ([m_window isMiniaturized] != NO) : m_iconified;
+            case WindowAttrib::Maximized:
+                return m_window ? ([m_window isZoomed] != NO) : m_maximized;
+            case WindowAttrib::Fullscreen:
+                return m_fullscreen || ((style & NSWindowStyleMaskFullScreen) != 0);
+            case WindowAttrib::Resizable:
+                return m_window ? ((style & NSWindowStyleMaskResizable) != 0) : m_resizable;
+            case WindowAttrib::Decorated:
+                return m_window ? ((style & NSWindowStyleMaskTitled) != 0) : m_decorated;
+            case WindowAttrib::Floating:
+                return m_floating;
+            case WindowAttrib::Doublebuffer:
+                return true;
+            case WindowAttrib::AutoIconify:
+                return m_autoIconify;
+            case WindowAttrib::FocusOnShow:
+                return m_focusOnShow;
+            case WindowAttrib::MousePassthrough:
+                return m_mousePassthrough;
+            case WindowAttrib::TransparentFramebuffer:
+                return m_transparentFramebuffer;
+            default:
+                return false;
+        }
+    }
+
+    i32 BackendMac::getWindowAttribute(WindowAttrib attrib) const noexcept
+    {
+        const GlVersion version = gl::Version();
+        switch (attrib)
+        {
+            case WindowAttrib::Samples: return m_samples;
+            case WindowAttrib::RedBits:
+            case WindowAttrib::GreenBits:
+            case WindowAttrib::BlueBits:
+            case WindowAttrib::AlphaBits: return 8;
+            case WindowAttrib::DepthBits: return 24;
+            case WindowAttrib::StencilBits: return 8;
+            case WindowAttrib::Doublebuffer: return 1;
+            case WindowAttrib::ContextVersionMajor: return version.major;
+            case WindowAttrib::ContextVersionMinor: return version.minor;
+            // AppKit offers no portable display-mode query for this value.
+            case WindowAttrib::RefreshRate: return 60;
+            default: return 0;
+        }
+    }
+
+    void BackendMac::setWindowState(WindowAttrib attrib, bool value)
+    {
+        if (!m_window)
+        {
+            SGL_LOG_DEBUG("macOS backend: ignoring window attribute {} without a native window.",
+                          static_cast<i32>(attrib));
+            return;
+        }
+        switch (attrib)
+        {
+            case WindowAttrib::Visible:
+                if (value) showWindow(); else hideWindow();
+                break;
+            case WindowAttrib::Focused:
+                if (value)
+                {
+                    focusWindow();
+                }
+                else
+                {
+                    SGL_LOG_DEBUG("macOS backend: cannot unfocus a window; ignoring request.");
+                }
+                break;
+            case WindowAttrib::Iconified:
+                if (value) iconifyWindow(); else restoreWindow();
+                break;
+            case WindowAttrib::Maximized:
+                m_maximized = value;
+                if (([m_window isZoomed] != NO) != value)
+                {
+                    [m_window zoom:nil];
+                }
+                break;
+            case WindowAttrib::Resizable:
+                m_resizable = value;
+                @try
+                {
+                    NSWindowStyleMask mask = [m_window styleMask];
+                    mask = value
+                        ? static_cast<NSWindowStyleMask>(mask | NSWindowStyleMaskResizable)
+                        : static_cast<NSWindowStyleMask>(mask & ~NSWindowStyleMaskResizable);
+                    [m_window setStyleMask:mask];
+                }
+                @catch (NSException*)
+                {
+                    SGL_LOG_DEBUG("macOS backend: AppKit rejected the resizable style change.");
+                }
+                break;
+            case WindowAttrib::Decorated:
+                m_decorated = value;
+                @try
+                {
+                    const NSWindowStyleMask chrome = static_cast<NSWindowStyleMask>(
+                        NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+                        NSWindowStyleMaskMiniaturizable);
+                    NSWindowStyleMask mask = [m_window styleMask];
+                    mask = value ? static_cast<NSWindowStyleMask>(mask | chrome)
+                                 : static_cast<NSWindowStyleMask>(mask & ~chrome);
+                    [m_window setStyleMask:mask];
+                }
+                @catch (NSException*)
+                {
+                    SGL_LOG_DEBUG("macOS backend: AppKit rejected the decoration style change.");
+                }
+                break;
+            case WindowAttrib::Floating:
+                m_floating = value;
+                [m_window setLevel:(value ? NSFloatingWindowLevel : NSNormalWindowLevel)];
+                break;
+            case WindowAttrib::Fullscreen:
+                if (m_fullscreen != value)
+                {
+                    m_fullscreen = value;
+                    [m_window toggleFullScreen:nil];
+                }
+                break;
+            case WindowAttrib::AutoIconify:
+                m_autoIconify = value;
+                break;
+            case WindowAttrib::FocusOnShow:
+                m_focusOnShow = value;
+                break;
+            case WindowAttrib::Hovered:
+                m_hovered = value;
+                break;
+            case WindowAttrib::MousePassthrough:
+                m_mousePassthrough = value;
+                [m_window setIgnoresMouseEvents:(value ? YES : NO)];
+                break;
+            case WindowAttrib::TransparentFramebuffer:
+                m_transparentFramebuffer = value;
+                [m_window setOpaque:(value ? NO : YES)];
+                break;
+            default:
+                SGL_LOG_DEBUG("macOS backend: window attribute {} cannot be set; ignoring.",
+                              static_cast<i32>(attrib));
+                break;
+        }
+    }
+
+    void BackendMac::showWindow()
+    {
+        if (m_window)
+        {
+            [m_window orderFront:nil];
+            m_visible = true;
+        }
+    }
+
+    void BackendMac::hideWindow()
+    {
+        if (m_window)
+        {
+            [m_window orderOut:nil];
+            m_visible = false;
+        }
+    }
+
+    void BackendMac::focusWindow()
+    {
+        if (m_window)
+        {
+            NSApplication* app = m_app ? m_app : [NSApplication sharedApplication];
+            [app activateIgnoringOtherApps:YES];
+            [m_window makeKeyAndOrderFront:nil];
+            m_focused = true;
+        }
+    }
+
+    void BackendMac::iconifyWindow()
+    {
+        if (m_window)
+        {
+            [m_window miniaturize:nil];
+            m_iconified = true;
+        }
+    }
+
+    void BackendMac::maximizeWindow()
+    {
+        setWindowState(WindowAttrib::Maximized, true);
+    }
+
+    void BackendMac::restoreWindow()
+    {
+        if (!m_window)
+        {
+            return;
+        }
+        if ([m_window isMiniaturized])
+        {
+            [m_window deminiaturize:nil];
+        }
+        if ([m_window isZoomed])
+        {
+            [m_window zoom:nil];
+        }
+        [m_window orderFront:nil];
+        m_iconified = false;
+        m_maximized = false;
+        m_visible = true;
+    }
+
+    void BackendMac::requestAttention()
+    {
+        NSApplication* app = m_app ? m_app : [NSApplication sharedApplication];
+        if (app)
+        {
+            [app requestUserAttention:NSInformationalRequest];
+        }
+    }
+
+    void BackendMac::setWindowPosition(ivec2 position)
+    {
+        m_position = position;
+        if (!m_window)
+        {
+            return;
+        }
+        const NSRect frame = [m_window frame];
+        NSScreen* screen = [m_window screen];
+        if (!screen)
+        {
+            screen = [NSScreen mainScreen];
+        }
+        const CGFloat screenHeight = screen ? [screen frame].size.height : frame.size.height;
+        // Cocoa frames use a bottom-left origin; the public API uses top-left.
+        const CGFloat x = static_cast<CGFloat>(position.x);
+        const CGFloat y = screenHeight - static_cast<CGFloat>(position.y) - frame.size.height;
+        [m_window setFrame:NSMakeRect(x, y, frame.size.width, frame.size.height) display:YES];
+    }
+
+    ivec2 BackendMac::windowPosition() const noexcept
+    {
+        if (!m_window)
+        {
+            return m_position;
+        }
+        const NSRect frame = [m_window frame];
+        NSScreen* screen = [m_window screen];
+        if (!screen)
+        {
+            screen = [NSScreen mainScreen];
+        }
+        const CGFloat screenHeight = screen ? [screen frame].size.height : frame.size.height;
+        return {static_cast<i32>(std::lround(static_cast<f64>(frame.origin.x))),
+                static_cast<i32>(std::lround(
+                    static_cast<f64>(screenHeight - frame.origin.y - frame.size.height)))};
+    }
+
+    void BackendMac::setWindowSize(ivec2 size)
+    {
+        if (!m_window)
+        {
+            return;
+        }
+        const NSRect frame = [m_window frame];
+        const NSRect content = [m_window contentRectForFrameRect:frame];
+        const CGFloat borderWidth = frame.size.width - content.size.width;
+        const CGFloat borderHeight = frame.size.height - content.size.height;
+        const CGFloat width = std::max<CGFloat>(1.0, static_cast<CGFloat>(size.x));
+        const CGFloat height = std::max<CGFloat>(1.0, static_cast<CGFloat>(size.y));
+        [m_window setFrame:NSMakeRect(frame.origin.x, frame.origin.y,
+                                      width + borderWidth, height + borderHeight)
+                   display:YES];
+    }
+
+    void BackendMac::setWindowSizeLimits(ivec2 minimum, ivec2 maximum)
+    {
+        m_minSize = minimum;
+        m_maxSize = maximum;
+        if (!m_window)
+        {
+            return;
+        }
+        const NSSize minSize = NSMakeSize(static_cast<CGFloat>(std::max(0, minimum.x)),
+                                          static_cast<CGFloat>(std::max(0, minimum.y)));
+        constexpr CGFloat kUnbounded = 100000.0;
+        const NSSize maxSize = NSMakeSize(
+            maximum.x > 0 ? static_cast<CGFloat>(maximum.x) : kUnbounded,
+            maximum.y > 0 ? static_cast<CGFloat>(maximum.y) : kUnbounded);
+        [m_window setContentMinSize:minSize];
+        [m_window setContentMaxSize:maxSize];
+    }
+
+    void BackendMac::setWindowOpacity(f32 opacity)
+    {
+        m_opacity = std::clamp(opacity, 0.0f, 1.0f);
+        if (m_window)
+        {
+            [m_window setAlphaValue:static_cast<CGFloat>(m_opacity)];
+        }
+    }
+
+    f32 BackendMac::windowOpacity() const noexcept
+    {
+        return m_window ? static_cast<f32>([m_window alphaValue]) : m_opacity;
+    }
+
+    vec2 BackendMac::contentScale() const noexcept
+    {
+        const CGFloat scale = m_window ? [m_window backingScaleFactor] : 1.0;
+        const f32 factor = (scale > 0.0 && std::isfinite(scale))
+                               ? static_cast<f32>(scale) : 1.0f;
+        return {factor, factor};
+    }
+
+    void BackendMac::setClipboardText(std::string_view text)
+    {
+        @autoreleasepool
+        {
+            NSPasteboard* board = [NSPasteboard generalPasteboard];
+            if (!board)
+            {
+                SGL_LOG_DEBUG("macOS backend: the pasteboard is unavailable.");
+                return;
+            }
+            [board clearContents];
+            const void* bytes = text.empty() ? "" : text.data();
+            NSString* string = [[NSString alloc] initWithBytes:bytes
+                                                        length:text.size()
+                                                      encoding:NSUTF8StringEncoding];
+            if (!string)
+            {
+                SGL_LOG_WARNING("macOS backend: cannot decode clipboard text as UTF-8.");
+                return;
+            }
+            const BOOL written = [board setString:string forType:NSPasteboardTypeString];
+            SGL_RELEASE(string);
+            if (!written)
+            {
+                SGL_LOG_DEBUG("macOS backend: writing to the pasteboard failed.");
+            }
+        }
+    }
+
+    std::string BackendMac::clipboardText() const
+    {
+        @autoreleasepool
+        {
+            NSPasteboard* board = [NSPasteboard generalPasteboard];
+            if (!board)
+            {
+                return {};
+            }
+            NSString* string = [board stringForType:NSPasteboardTypeString];
+            if (!string)
+            {
+                return {};
+            }
+            const NSUInteger length = [string lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+            if (length == 0)
+            {
+                return {};
+            }
+            std::string result(static_cast<usize>(length), '\0');
+            NSUInteger used = 0;
+            const BOOL ok = [string getBytes:result.data()
+                                   maxLength:length
+                                  usedLength:&used
+                                    encoding:NSUTF8StringEncoding
+                                     options:0
+                                       range:NSMakeRange(0, [string length])
+                              remainingRange:nullptr];
+            if (!ok)
+            {
+                return {};
+            }
+            result.resize(static_cast<usize>(used));
+            return result;
+        }
+    }
+
+    NativeHandle BackendMac::nativeHandle() const noexcept
+    {
+        return reinterpret_cast<NativeHandle>(m_window);
     }
 
     // ---------------------------------------------------------------------
@@ -934,6 +1495,21 @@ namespace SGL
         }
         const f32 delta = (std::abs(deltaY) > std::abs(deltaX)) ? deltaY : deltaX;
         m_input->injectWheel(delta);
+    }
+
+    void BackendMac::setFocused(bool focused) noexcept
+    {
+        m_focused = focused;
+    }
+
+    void BackendMac::setHovered(bool hovered) noexcept
+    {
+        m_hovered = hovered;
+    }
+
+    void BackendMac::setFullscreenState(bool fullscreen) noexcept
+    {
+        m_fullscreen = fullscreen;
     }
 
     void BackendMac::requestClose() noexcept

@@ -81,7 +81,7 @@ namespace SGL
         return g_pWindow ? g_pWindow->framebufferSize() : ivec2{0, 0};
     }
 
-    void SetWindowTitle(const char* title)
+    void SetWindowTitle(std::string_view title)
     {
         if (g_pWindow)
         {
@@ -272,4 +272,122 @@ namespace SGL
     {
         return g_lastError;
     }
+
+    void SwapBuffers()
+    {
+        EndFrame();
+    }
+
+    bool IsWindowReady() noexcept
+    {
+        return g_pWindow != nullptr;
+    }
+
+    void SetWindowShouldClose(bool close) noexcept
+    {
+        if (g_pWindow)
+        {
+            g_pWindow->setCloseRequested(close);
+        }
+    }
+
+    void CloseWindow() noexcept
+    {
+        SetWindowShouldClose(true);
+    }
+
+    void SetCloseKey(Key key) noexcept
+    {
+        if (g_pWindow)
+        {
+            g_pWindow->setCloseKey(key);
+        }
+    }
+
+    bool IsWindowFocused() noexcept { return g_pWindow && g_pWindow->isFocused(); }
+    bool IsWindowMinimized() noexcept { return g_pWindow && g_pWindow->isIconified(); }
+    bool IsWindowMaximized() noexcept { return g_pWindow && g_pWindow->isMaximized(); }
+    bool IsWindowHidden() noexcept { return g_pWindow && !g_pWindow->isVisible(); }
+    bool IsWindowHovered() noexcept { return g_pWindow && g_pWindow->isHovered(); }
+    bool IsWindowFullscreen() noexcept { return g_pWindow && g_pWindow->isFullscreen(); }
+    bool IsWindowState(WindowAttrib attrib) noexcept { return g_pWindow && g_pWindow->isAttrib(attrib); }
+    void SetWindowState(WindowAttrib attrib) noexcept
+    {
+        if (g_pWindow) g_pWindow->setAttrib(attrib, true);
+    }
+    void ClearWindowState(WindowAttrib attrib) noexcept
+    {
+        if (g_pWindow) g_pWindow->setAttrib(attrib, false);
+    }
+
+    ivec2 GetWindowPosition() noexcept
+    {
+        return g_pWindow ? g_pWindow->position() : ivec2{0, 0};
+    }
+
+    vec2 GetWindowScaleDPI() noexcept
+    {
+        return g_pWindow ? g_pWindow->contentScale() : vec2{1.0f, 1.0f};
+    }
+
+    NativeHandle GetWindowHandle() noexcept
+    {
+        return g_pWindow ? g_pWindow->nativeHandle() : nullptr;
+    }
+
+    void SetWindowPosition(ivec2 position)
+    {
+        if (g_pWindow) g_pWindow->setPosition(position);
+    }
+
+    void SetWindowSize(ivec2 size)
+    {
+        if (g_pWindow) g_pWindow->setSize(size);
+    }
+
+    void SetWindowOpacity(f32 opacity)
+    {
+        if (g_pWindow) g_pWindow->setOpacity(opacity);
+    }
+
+    void SetWindowMinSize(ivec2 size)
+    {
+        if (g_pWindow) g_pWindow->setSizeLimits(size, g_pWindow->maxSize());
+    }
+
+    void SetWindowMaxSize(ivec2 size)
+    {
+        if (g_pWindow) g_pWindow->setSizeLimits(g_pWindow->minSize(), size);
+    }
+
+    void SetWindowSizeLimits(ivec2 minimum, ivec2 maximum)
+    {
+        if (g_pWindow) g_pWindow->setSizeLimits(minimum, maximum);
+    }
+
+    void ShowWindow() { if (g_pWindow) g_pWindow->show(); }
+    void HideWindow() { if (g_pWindow) g_pWindow->hide(); }
+    void SetWindowFocused() { if (g_pWindow) g_pWindow->focus(); }
+    void MinimizeWindow() { if (g_pWindow) g_pWindow->iconify(); }
+    void MaximizeWindow() { if (g_pWindow) g_pWindow->maximize(); }
+    void RestoreWindow() { if (g_pWindow) g_pWindow->restore(); }
+    void RequestWindowAttention() { if (g_pWindow) g_pWindow->requestAttention(); }
+    void ToggleFullscreen() { if (g_pWindow) g_pWindow->toggleFullscreen(); }
+
+    void SetClipboardText(std::string_view text)
+    {
+        if (g_pWindow) g_pWindow->setClipboardText(text);
+    }
+
+    std::string GetClipboardText()
+    {
+        return g_pWindow ? g_pWindow->clipboardText() : std::string{};
+    }
+
+    i32 GetScreenWidth() noexcept { return GetWindowSize().x; }
+    i32 GetScreenHeight() noexcept { return GetWindowSize().y; }
+    i32 GetRenderWidth() noexcept { return GetFramebufferSize().x; }
+    i32 GetRenderHeight() noexcept { return GetFramebufferSize().y; }
+    ivec2 GetRenderSize() noexcept { return GetFramebufferSize(); }
+
 }

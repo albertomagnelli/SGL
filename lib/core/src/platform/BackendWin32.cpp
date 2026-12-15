@@ -34,6 +34,7 @@
 #include <format>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -270,6 +271,11 @@ namespace SGL
         using WglCreateContextAttribsFn = HGLRC (WINAPI *)(HDC, HGLRC, const int*);
         using WglSwapIntervalFn = BOOL (WINAPI *)(int);
 
+        [[nodiscard]] bool IsFullscreenStyle(LONG_PTR style) noexcept
+        {
+            return (style & WS_POPUP) != 0 && (style & WS_CAPTION) == 0;
+        }
+
         // ---------------------------------------------------------------------
         // Backend class (methods: camelCase, members: m_)
         // ---------------------------------------------------------------------
@@ -283,10 +289,33 @@ namespace SGL
             bool createWindow(const WindowConfig& config) override;
             void pollEvents(InputSystem& input) override;
             void swapBuffers() override;
-            void setTitle(const char* title) override;
+            void setTitle(std::string_view title) override;
             [[nodiscard]] ivec2 windowSize() const noexcept override;
             [[nodiscard]] ivec2 framebufferSize() const noexcept override;
             [[nodiscard]] bool shouldClose() const noexcept override;
+
+            [[nodiscard]] ivec2 screenSize() const noexcept override;
+            [[nodiscard]] bool getWindowState(WindowAttrib attrib) const noexcept override;
+            [[nodiscard]] i32 getWindowAttribute(WindowAttrib attrib) const noexcept override;
+            void setWindowState(WindowAttrib attrib, bool value) override;
+            void showWindow() override;
+            void hideWindow() override;
+            void focusWindow() override;
+            void iconifyWindow() override;
+            void maximizeWindow() override;
+            void restoreWindow() override;
+            void requestAttention() override;
+            void setWindowPosition(ivec2 position) override;
+            [[nodiscard]] ivec2 windowPosition() const noexcept override;
+            void setWindowSize(ivec2 size) override;
+            void setWindowSizeLimits(ivec2 minimum, ivec2 maximum) override;
+            void setWindowOpacity(f32 opacity) override;
+            [[nodiscard]] f32 windowOpacity() const noexcept override;
+            [[nodiscard]] vec2 contentScale() const noexcept override;
+            void setClipboardText(std::string_view text) override;
+            [[nodiscard]] std::string clipboardText() const override;
+            [[nodiscard]] NativeHandle nativeHandle() const noexcept override;
+
             [[nodiscard]] gl::ProcResolver glResolver() noexcept override;
             bool openForceFeedback(i32 device) override;
             [[nodiscard]] bool supportsForceEffect(i32 device, ForceEffect effect) const noexcept override;
@@ -306,6 +335,8 @@ namespace SGL
             void noteSize(i32 width, i32 height) noexcept;
             void noteFocus(bool focused) noexcept;
             void noteDestroy() noexcept;
+            void noteHover(bool hovering) noexcept;
+            void applySizeLimits(MINMAXINFO& limits) const noexcept;
             bool addJoystickDevice(LPCDIDEVICEINSTANCEW instance, i32 slot) noexcept;
 
         private:
@@ -316,6 +347,7 @@ namespace SGL
             void loadExtensionProcs() noexcept;
             bool setupPixelFormat(const WindowConfig& config) noexcept;
             bool createGlContext(const WindowConfig& config) noexcept;
+            void setFullscreen(bool enable) noexcept;
             void initXInput() noexcept;
             void initDirectInput() noexcept;
             bool validDevice(i32 device) const noexcept;
@@ -340,6 +372,15 @@ namespace SGL
             bool m_shouldClose{false};
             bool m_windowDestroyed{false};
             bool m_hasFocus{true};
+            bool m_hovered{false};
+            bool m_mouseTracked{false};
+            ivec2 m_position{0, 0};
+            ivec2 m_minSize{0, 0};
+            ivec2 m_maxSize{0, 0};
+            f32 m_opacity{1.0f};
+            RECT m_fullscreenRestoreRect{};
+            bool m_fullscreenRectValid{false};
+            std::string m_clipboardText;
             ivec2 m_windowSize{0, 0};
             ivec2 m_framebufferSize{0, 0};
             WindowConfig m_config{};
@@ -429,7 +470,12 @@ namespace SGL
                     if (backend)
                     {
                         backend->queueMouseMove(MouseX(lParam), MouseY(lParam));
+                        backend->noteHover(true);
                     }
+                    return 0;
+
+                case WM_MOUSELEAVE:
+                    if (backend) { backend->noteHover(false); }
                     return 0;
 
                 case WM_LBUTTONDOWN:
@@ -479,6 +525,10 @@ namespace SGL
                     {
                         backend->noteSize(LOWORD(lParam), HIWORD(lParam));
                     }
+                    return 0;
+
+                case WM_GETMINMAXINFO:
+                    if (backend) { backend->applySizeLimits(*reinterpret_cast<MINMAXINFO*>(lParam)); }
                     return 0;
 
                 case WM_SETFOCUS:
@@ -1204,10 +1254,51 @@ namespace SGL
         }
     }
 
+    void BackendWin32::noteHover(bool hovering) noexcept
+    {
+        m_hovered = hovering;
+        if (hovering && !m_mouseTracked && m_hwnd != nullptr)
+        {
+            TRACKMOUSEEVENT tracking{};
+            tracking.cbSize = sizeof(tracking);
+            tracking.dwFlags = TME_LEAVE;
+            tracking.hwndTrack = m_hwnd;
+            m_mouseTracked = TrackMouseEvent(&tracking) != FALSE;
+        }
+        if (!hovering)
+        {
+            m_mouseTracked = false;
+        }
+    }
+
     void BackendWin32::noteDestroy() noexcept
     {
         m_shouldClose = true;
         m_windowDestroyed = true;
+    }
+
+    void BackendWin32::applySizeLimits(MINMAXINFO& limits) const noexcept
+    {
+        if (m_hwnd == nullptr)
+        {
+            return;
+        }
+        const DWORD style = static_cast<DWORD>(GetWindowLongPtrW(m_hwnd, GWL_STYLE));
+        const DWORD exStyle = static_cast<DWORD>(GetWindowLongPtrW(m_hwnd, GWL_EXSTYLE));
+        if (m_minSize.x > 0 || m_minSize.y > 0)
+        {
+            RECT rect{0, 0, m_minSize.x, m_minSize.y};
+            AdjustWindowRectEx(&rect, style, FALSE, exStyle);
+            limits.ptMinTrackSize.x = std::max(limits.ptMinTrackSize.x, rect.right - rect.left);
+            limits.ptMinTrackSize.y = std::max(limits.ptMinTrackSize.y, rect.bottom - rect.top);
+        }
+        if (m_maxSize.x > 0 || m_maxSize.y > 0)
+        {
+            RECT rect{0, 0, m_maxSize.x, m_maxSize.y};
+            AdjustWindowRectEx(&rect, style, FALSE, exStyle);
+            limits.ptMaxTrackSize.x = std::min(limits.ptMaxTrackSize.x, rect.right - rect.left);
+            limits.ptMaxTrackSize.y = std::min(limits.ptMaxTrackSize.y, rect.bottom - rect.top);
+        }
     }
 
     void BackendWin32::updateGamepads(InputSystem& input) noexcept
@@ -1638,13 +1729,14 @@ namespace SGL
         }
     }
 
-    void BackendWin32::setTitle(const char* title)
+    void BackendWin32::setTitle(std::string_view title)
     {
-        if (m_hwnd == nullptr || title == nullptr)
+        if (m_hwnd == nullptr || title.empty())
         {
             return;
         }
-        const std::wstring wideTitle = Utf8ToWide(title);
+        const std::string source(title);
+        const std::wstring wideTitle = Utf8ToWide(source.c_str());
         if (!SetWindowTextW(m_hwnd, wideTitle.c_str()))
         {
             SGL_LOG_WARNING("Could not set window title");
@@ -1670,6 +1762,468 @@ namespace SGL
     bool BackendWin32::shouldClose() const noexcept
     {
         return m_shouldClose;
+    }
+
+    ivec2 BackendWin32::screenSize() const noexcept
+    {
+        return {static_cast<i32>(GetSystemMetrics(SM_CXSCREEN)),
+                static_cast<i32>(GetSystemMetrics(SM_CYSCREEN))};
+    }
+
+    bool BackendWin32::getWindowState(WindowAttrib attrib) const noexcept
+    {
+        if (m_hwnd == nullptr)
+        {
+            return attrib == WindowAttrib::AutoIconify || attrib == WindowAttrib::FocusOnShow;
+        }
+        const LONG_PTR style = GetWindowLongPtrW(m_hwnd, GWL_STYLE);
+        switch (attrib)
+        {
+            case WindowAttrib::Focused:
+                return m_hasFocus;
+            case WindowAttrib::Iconified:
+                return IsIconic(m_hwnd) != FALSE;
+            case WindowAttrib::Resizable:
+                return (style & WS_THICKFRAME) != 0;
+            case WindowAttrib::Visible:
+                return IsWindowVisible(m_hwnd) != FALSE;
+            case WindowAttrib::Decorated:
+                return (style & (WS_CAPTION | WS_BORDER | WS_THICKFRAME)) != 0;
+            case WindowAttrib::Floating:
+                return (GetWindowLongPtrW(m_hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+            case WindowAttrib::Maximized:
+                return IsZoomed(m_hwnd) != FALSE;
+            case WindowAttrib::Fullscreen:
+                return IsFullscreenStyle(style);
+            case WindowAttrib::Hovered:
+                return m_hovered;
+            case WindowAttrib::AutoIconify:
+            case WindowAttrib::FocusOnShow:
+                return true;
+            case WindowAttrib::Doublebuffer:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    i32 BackendWin32::getWindowAttribute(WindowAttrib attrib) const noexcept
+    {
+        PIXELFORMATDESCRIPTOR format{};
+        format.nSize = sizeof(format);
+        bool haveFormat = false;
+        if (m_dc != nullptr)
+        {
+            const int pixelFormat = GetPixelFormat(m_dc);
+            haveFormat = pixelFormat != 0 &&
+                         DescribePixelFormat(m_dc, pixelFormat, sizeof(format), &format) != 0;
+        }
+        switch (attrib)
+        {
+            case WindowAttrib::Samples:
+                return std::max(0, m_config.samples);
+            case WindowAttrib::RedBits:
+                return haveFormat ? format.cRedBits : 8;
+            case WindowAttrib::GreenBits:
+                return haveFormat ? format.cGreenBits : 8;
+            case WindowAttrib::BlueBits:
+                return haveFormat ? format.cBlueBits : 8;
+            case WindowAttrib::AlphaBits:
+                return haveFormat ? format.cAlphaBits : 8;
+            case WindowAttrib::DepthBits:
+                return haveFormat ? format.cDepthBits : 24;
+            case WindowAttrib::StencilBits:
+                return haveFormat ? format.cStencilBits : 8;
+            case WindowAttrib::AccumRedBits:
+                return haveFormat ? format.cAccumRedBits : 0;
+            case WindowAttrib::AccumGreenBits:
+                return haveFormat ? format.cAccumGreenBits : 0;
+            case WindowAttrib::AccumBlueBits:
+                return haveFormat ? format.cAccumBlueBits : 0;
+            case WindowAttrib::AccumAlphaBits:
+                return haveFormat ? format.cAccumAlphaBits : 0;
+            case WindowAttrib::AuxBuffers:
+                return haveFormat ? format.cAuxBuffers : 0;
+            case WindowAttrib::Doublebuffer:
+                return haveFormat && (format.dwFlags & PFD_DOUBLEBUFFER) != 0 ? 1 : 0;
+            case WindowAttrib::Stereo:
+                return haveFormat && (format.dwFlags & PFD_STEREO) != 0 ? 1 : 0;
+            case WindowAttrib::RefreshRate:
+            {
+                DEVMODEW mode{};
+                mode.dmSize = sizeof(mode);
+                if (EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &mode) != FALSE)
+                {
+                    return static_cast<i32>(mode.dmDisplayFrequency);
+                }
+                return 0;
+            }
+            case WindowAttrib::ContextVersionMajor:
+                return m_config.glVersion.major;
+            case WindowAttrib::ContextVersionMinor:
+                return m_config.glVersion.minor;
+            default:
+                return 0;
+        }
+    }
+
+    void BackendWin32::setWindowState(WindowAttrib attrib, bool value)
+    {
+        if (m_hwnd == nullptr)
+        {
+            return;
+        }
+        switch (attrib)
+        {
+            case WindowAttrib::Resizable:
+            {
+                LONG_PTR style = GetWindowLongPtrW(m_hwnd, GWL_STYLE);
+                if (value)
+                {
+                    style |= WS_THICKFRAME | WS_MAXIMIZEBOX;
+                }
+                else
+                {
+                    style &= ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
+                }
+                SetWindowLongPtrW(m_hwnd, GWL_STYLE, style);
+                SetWindowPos(m_hwnd, nullptr, 0, 0, 0, 0,
+                             SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+                break;
+            }
+            case WindowAttrib::Decorated:
+            {
+                constexpr LONG_PTR kDecorationBits = WS_CAPTION | WS_SYSMENU | WS_THICKFRAME |
+                                                      WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+                LONG_PTR style = GetWindowLongPtrW(m_hwnd, GWL_STYLE);
+                if (value)
+                {
+                    style |= kDecorationBits;
+                }
+                else
+                {
+                    style &= ~kDecorationBits;
+                }
+                SetWindowLongPtrW(m_hwnd, GWL_STYLE, style);
+                SetWindowPos(m_hwnd, nullptr, 0, 0, 0, 0,
+                             SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+                break;
+            }
+            case WindowAttrib::Floating:
+                SetWindowPos(m_hwnd, value ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                             SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
+                break;
+            case WindowAttrib::Visible:
+                ShowWindow(m_hwnd, value ? SW_SHOW : SW_HIDE);
+                break;
+            case WindowAttrib::Fullscreen:
+                setFullscreen(value);
+                break;
+            case WindowAttrib::Maximized:
+                ShowWindow(m_hwnd, value ? SW_MAXIMIZE : SW_RESTORE);
+                break;
+            default:
+                SGL_LOG_DEBUG("Window attribute {} cannot be set on Win32",
+                              static_cast<i32>(attrib));
+                break;
+        }
+    }
+
+    void BackendWin32::setFullscreen(bool enable)
+    {
+        if (m_hwnd == nullptr)
+        {
+            return;
+        }
+        if (IsFullscreenStyle(GetWindowLongPtrW(m_hwnd, GWL_STYLE)) == enable)
+        {
+            return;
+        }
+        if (enable)
+        {
+            if (!m_fullscreenRectValid && GetWindowRect(m_hwnd, &m_fullscreenRestoreRect) != FALSE)
+            {
+                m_fullscreenRectValid = true;
+            }
+            const HMONITOR monitor = MonitorFromWindow(m_hwnd, MONITOR_DEFAULTTONEAREST);
+            MONITORINFO info{};
+            info.cbSize = sizeof(info);
+            if (monitor == nullptr || GetMonitorInfoW(monitor, &info) == FALSE)
+            {
+                SGL_LOG_DEBUG("Could not query monitor bounds for fullscreen");
+                return;
+            }
+            SetWindowLongPtrW(m_hwnd, GWL_STYLE, WS_POPUP);
+            SetWindowPos(m_hwnd, HWND_TOP, info.rcMonitor.left, info.rcMonitor.top,
+                         info.rcMonitor.right - info.rcMonitor.left,
+                         info.rcMonitor.bottom - info.rcMonitor.top,
+                         SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        }
+        else
+        {
+            RECT rect{};
+            if (m_fullscreenRectValid)
+            {
+                rect = m_fullscreenRestoreRect;
+            }
+            else
+            {
+                rect = {0, 0, m_config.width, m_config.height};
+                AdjustWindowRectEx(&rect, WS_OVERLAPPEDWINDOW, FALSE, 0);
+            }
+            SetWindowLongPtrW(m_hwnd, GWL_STYLE, WS_OVERLAPPEDWINDOW);
+            SetWindowPos(m_hwnd, HWND_TOP, rect.left, rect.top,
+                         rect.right - rect.left, rect.bottom - rect.top,
+                         SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+            m_fullscreenRectValid = false;
+        }
+        UpdateWindow(m_hwnd);
+    }
+
+    void BackendWin32::showWindow()
+    {
+        if (m_hwnd != nullptr)
+        {
+            ShowWindow(m_hwnd, SW_SHOW);
+        }
+    }
+
+    void BackendWin32::hideWindow()
+    {
+        if (m_hwnd != nullptr)
+        {
+            ShowWindow(m_hwnd, SW_HIDE);
+        }
+    }
+
+    void BackendWin32::focusWindow()
+    {
+        if (m_hwnd != nullptr)
+        {
+            SetForegroundWindow(m_hwnd);
+        }
+    }
+
+    void BackendWin32::iconifyWindow()
+    {
+        if (m_hwnd != nullptr)
+        {
+            ShowWindow(m_hwnd, SW_MINIMIZE);
+        }
+    }
+
+    void BackendWin32::maximizeWindow()
+    {
+        if (m_hwnd != nullptr)
+        {
+            ShowWindow(m_hwnd, SW_MAXIMIZE);
+        }
+    }
+
+    void BackendWin32::restoreWindow()
+    {
+        if (m_hwnd != nullptr)
+        {
+            ShowWindow(m_hwnd, SW_RESTORE);
+        }
+    }
+
+    void BackendWin32::requestAttention()
+    {
+        if (m_hwnd == nullptr)
+        {
+            return;
+        }
+        FLASHWINFO info{};
+        info.cbSize = sizeof(info);
+        info.hwnd = m_hwnd;
+        info.dwFlags = FLASHW_ALL | FLASHW_TIMERNOFG;
+        info.uCount = 3;
+        FlashWindowEx(&info);
+    }
+
+    void BackendWin32::setWindowPosition(ivec2 position)
+    {
+        if (m_hwnd == nullptr)
+        {
+            return;
+        }
+        RECT windowRect{};
+        POINT origin{0, 0};
+        if (GetWindowRect(m_hwnd, &windowRect) == FALSE || ClientToScreen(m_hwnd, &origin) == FALSE)
+        {
+            SGL_LOG_DEBUG("Could not determine window frame for positioning");
+            return;
+        }
+        const i32 frameLeft = origin.x - windowRect.left;
+        const i32 frameTop = origin.y - windowRect.top;
+        SetWindowPos(m_hwnd, nullptr, position.x - frameLeft, position.y - frameTop,
+                     0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        m_position = position;
+    }
+
+    ivec2 BackendWin32::windowPosition() const noexcept
+    {
+        if (m_hwnd != nullptr)
+        {
+            POINT origin{0, 0};
+            if (ClientToScreen(m_hwnd, &origin) != FALSE)
+            {
+                return {origin.x, origin.y};
+            }
+        }
+        return m_position;
+    }
+
+    void BackendWin32::setWindowSize(ivec2 size)
+    {
+        if (m_hwnd == nullptr)
+        {
+            return;
+        }
+        RECT rect{0, 0, size.x, size.y};
+        AdjustWindowRectEx(&rect, static_cast<DWORD>(GetWindowLongPtrW(m_hwnd, GWL_STYLE)), FALSE,
+                           static_cast<DWORD>(GetWindowLongPtrW(m_hwnd, GWL_EXSTYLE)));
+        SetWindowPos(m_hwnd, nullptr, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
+                     SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
+    void BackendWin32::setWindowSizeLimits(ivec2 minimum, ivec2 maximum)
+    {
+        m_minSize = minimum;
+        m_maxSize = maximum;
+        if (m_hwnd == nullptr)
+        {
+            return;
+        }
+        SetWindowPos(m_hwnd, nullptr, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+
+    void BackendWin32::setWindowOpacity(f32 opacity)
+    {
+        m_opacity = Clamp01(opacity);
+        if (m_hwnd == nullptr)
+        {
+            return;
+        }
+        const LONG_PTR exStyle = GetWindowLongPtrW(m_hwnd, GWL_EXSTYLE);
+        if ((exStyle & WS_EX_LAYERED) == 0)
+        {
+            SetWindowLongPtrW(m_hwnd, GWL_EXSTYLE, exStyle | WS_EX_LAYERED);
+        }
+        SetLayeredWindowAttributes(m_hwnd, 0,
+                                   static_cast<BYTE>(std::lround(m_opacity * 255.0f)),
+                                   LWA_ALPHA);
+        SetWindowPos(m_hwnd, nullptr, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+
+    f32 BackendWin32::windowOpacity() const noexcept
+    {
+        return m_opacity;
+    }
+
+    vec2 BackendWin32::contentScale() const noexcept
+    {
+        if (m_hwnd != nullptr)
+        {
+            const UINT dpi = GetDpiForWindow(m_hwnd);
+            if (dpi != 0)
+            {
+                const f32 scale = static_cast<f32>(dpi) / 96.0f;
+                return {scale, scale};
+            }
+        }
+        if (m_dc != nullptr)
+        {
+            const int dpiX = GetDeviceCaps(m_dc, LOGPIXELSX);
+            const int dpiY = GetDeviceCaps(m_dc, LOGPIXELSY);
+            if (dpiX > 0 && dpiY > 0)
+            {
+                return {static_cast<f32>(dpiX) / 96.0f, static_cast<f32>(dpiY) / 96.0f};
+            }
+        }
+        return {1.0f, 1.0f};
+    }
+
+    void BackendWin32::setClipboardText(std::string_view text)
+    {
+        if (m_hwnd == nullptr || text.empty())
+        {
+            return;
+        }
+        const std::string source(text);
+        const std::wstring wideText = Utf8ToWide(source.c_str());
+        if (wideText.empty())
+        {
+            SGL_LOG_DEBUG("Could not convert clipboard text");
+            return;
+        }
+        if (!OpenClipboard(m_hwnd))
+        {
+            SGL_LOG_DEBUG("Could not open clipboard");
+            return;
+        }
+        EmptyClipboard();
+        const usize bytes = (wideText.size() + 1) * sizeof(wchar_t);
+        HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes);
+        if (memory != nullptr)
+        {
+            void* data = GlobalLock(memory);
+            if (data != nullptr)
+            {
+                std::memcpy(data, wideText.c_str(), bytes);
+                GlobalUnlock(memory);
+                if (SetClipboardData(CF_UNICODETEXT, memory) != nullptr)
+                {
+                    m_clipboardText = source;
+                }
+                else
+                {
+                    GlobalFree(memory);
+                    SGL_LOG_DEBUG("Could not set clipboard data");
+                }
+            }
+            else
+            {
+                GlobalFree(memory);
+            }
+        }
+        CloseClipboard();
+    }
+
+    std::string BackendWin32::clipboardText() const
+    {
+        try
+        {
+            if (m_hwnd == nullptr || !OpenClipboard(m_hwnd))
+            {
+                return m_clipboardText;
+            }
+            std::string result;
+            HGLOBAL memory = GetClipboardData(CF_UNICODETEXT);
+            if (memory != nullptr)
+            {
+                const wchar_t* data = static_cast<const wchar_t*>(GlobalLock(memory));
+                if (data != nullptr)
+                {
+                    result = WideToUtf8(data);
+                    GlobalUnlock(memory);
+                }
+            }
+            CloseClipboard();
+            return result.empty() ? m_clipboardText : result;
+        }
+        catch (...)
+        {
+            return {};
+        }
+    }
+
+    NativeHandle BackendWin32::nativeHandle() const noexcept
+    {
+        return reinterpret_cast<NativeHandle>(m_hwnd);
     }
 
     gl::ProcResolver BackendWin32::glResolver() noexcept

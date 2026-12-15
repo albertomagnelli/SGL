@@ -28,6 +28,7 @@
 #include <utility>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace SGL
@@ -238,11 +239,33 @@ namespace SGL
             [[nodiscard]] bool createWindow(const WindowConfig& config) override;
             void pollEvents(InputSystem& input) override;
             void swapBuffers() override;
-            void setTitle(const char* title) override;
+            void setTitle(std::string_view title) override;
             [[nodiscard]] ivec2 windowSize() const noexcept override { return m_size; }
             [[nodiscard]] ivec2 framebufferSize() const noexcept override { return m_framebufferSize; }
             [[nodiscard]] bool shouldClose() const noexcept override { return m_shouldClose; }
             [[nodiscard]] gl::ProcResolver glResolver() noexcept override;
+
+            [[nodiscard]] ivec2 screenSize() const noexcept override;
+            [[nodiscard]] bool getWindowState(WindowAttrib attrib) const noexcept override;
+            [[nodiscard]] i32 getWindowAttribute(WindowAttrib attrib) const noexcept override;
+            void setWindowState(WindowAttrib attrib, bool value) override;
+            void showWindow() override;
+            void hideWindow() override;
+            void focusWindow() override;
+            void iconifyWindow() override;
+            void maximizeWindow() override;
+            void restoreWindow() override;
+            void requestAttention() override;
+            void setWindowPosition(ivec2 position) override;
+            [[nodiscard]] ivec2 windowPosition() const noexcept override { return m_position; }
+            void setWindowSize(ivec2 size) override;
+            void setWindowSizeLimits(ivec2 minimum, ivec2 maximum) override;
+            void setWindowOpacity(f32 opacity) override;
+            [[nodiscard]] f32 windowOpacity() const noexcept override { return m_opacity; }
+            [[nodiscard]] vec2 contentScale() const noexcept override;
+            void setClipboardText(std::string_view text) override;
+            [[nodiscard]] std::string clipboardText() const override;
+            [[nodiscard]] NativeHandle nativeHandle() const noexcept override;
 
             [[nodiscard]] bool openForceFeedback(i32 device) override;
             [[nodiscard]] bool supportsForceEffect(i32 device, ForceEffect effect) const noexcept override;
@@ -262,10 +285,39 @@ namespace SGL
             ivec2 m_framebufferSize{0, 0};
             bool m_shouldClose{false};
             Atom m_deleteAtom{None};
+            Atom m_stateAtom{None};
+            Atom m_stateFullscreenAtom{None};
+            Atom m_stateMaxVertAtom{None};
+            Atom m_stateMaxHorzAtom{None};
+            Atom m_stateAttentionAtom{None};
+            Atom m_opacityAtom{None};
+            Atom m_wmStateAtom{None};
+            Atom m_wmChangeStateAtom{None};
+            Atom m_clipboardAtom{None};
+            Atom m_utf8Atom{None};
+            Atom m_targetsAtom{None};
+            ivec2 m_position{0, 0};
+            ivec2 m_minSize{0, 0};
+            ivec2 m_maxSize{0, 0};
+            f32 m_opacity{1.0f};
+            i32 m_samples{0};
+            bool m_focused{false};
+            bool m_hovered{false};
+            bool m_iconified{false};
+            bool m_maximized{false};
+            bool m_fullscreen{false};
+            bool m_visible{false};
+            bool m_decorated{true};
+            bool m_resizable{false};
+            bool m_floating{false};
+            std::string m_clipboardText;
             i32 m_frame{0};
+
             std::vector<EvdevDevice> m_devices;
             std::vector<std::string> m_warnedPaths;
 
+            void sendStateMessage(Atom first, Atom second, i32 action) noexcept;
+            void handleSelectionRequest(const XSelectionRequestEvent& request) noexcept;
             void scanDevices();
             void readDevices(InputSystem& input);
             [[nodiscard]] EvdevDevice* deviceForSlot(i32 device) noexcept;
@@ -283,6 +335,17 @@ namespace SGL
             }
             m_screen = DefaultScreen(m_display);
             m_deleteAtom = XInternAtom(m_display, "WM_DELETE_WINDOW", False);
+            m_stateAtom = XInternAtom(m_display, "_NET_WM_STATE", False);
+            m_stateFullscreenAtom = XInternAtom(m_display, "_NET_WM_STATE_FULLSCREEN", False);
+            m_stateMaxVertAtom = XInternAtom(m_display, "_NET_WM_STATE_MAXIMIZED_VERT", False);
+            m_stateMaxHorzAtom = XInternAtom(m_display, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
+            m_stateAttentionAtom = XInternAtom(m_display, "_NET_WM_STATE_DEMANDS_ATTENTION", False);
+            m_opacityAtom = XInternAtom(m_display, "_NET_WM_OPACITY", False);
+            m_wmStateAtom = XInternAtom(m_display, "WM_STATE", False);
+            m_wmChangeStateAtom = XInternAtom(m_display, "WM_CHANGE_STATE", False);
+            m_clipboardAtom = XInternAtom(m_display, "CLIPBOARD", False);
+            m_utf8Atom = XInternAtom(m_display, "UTF8_STRING", False);
+            m_targetsAtom = XInternAtom(m_display, "TARGETS", False);
             SGL_LOG_DEBUG("X11 initialized, screen {}", m_screen);
 
             GamepadDatabase& database = GamepadDatabase::instance();
@@ -341,7 +404,9 @@ namespace SGL
             XSetWindowAttributes attribute{};
             attribute.colormap = m_colormap;
             attribute.event_mask = KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask |
-                                   PointerMotionMask | StructureNotifyMask | FocusChangeMask;
+                                   PointerMotionMask | StructureNotifyMask | FocusChangeMask |
+                                   EnterWindowMask | LeaveWindowMask | PropertyChangeMask |
+                                   VisibilityChangeMask;
             m_xWindow = XCreateWindow(m_display, RootWindow(m_display, visual->screen),
                                       0, 0, config.width, config.height, 0, visual->depth,
                                       InputOutput, visual->visual, CWColormap | CWEventMask, &attribute);
@@ -429,6 +494,8 @@ namespace SGL
             XFlush(m_display);
             m_size = {config.width, config.height};
             m_framebufferSize = m_size;
+            m_samples = samples;
+            m_visible = true;
             SGL_LOG_INFO("Created X11 window 0x{:x} {}x{}, samples {}, profile {}, GLX {}.{}",
                          static_cast<u64>(m_xWindow), config.width, config.height, samples,
                          config.profile == GlProfile::Core ? "Core" : "Compatibility",
@@ -451,11 +518,12 @@ namespace SGL
             }
         }
 
-        void LinuxBackend::setTitle(const char* title)
+        void LinuxBackend::setTitle(std::string_view title)
         {
-            if (m_display && m_xWindow && title)
+            if (m_display && m_xWindow)
             {
-                XStoreName(m_display, m_xWindow, title);
+                const std::string text(title);
+                XStoreName(m_display, m_xWindow, text.c_str());
                 XFlush(m_display);
             }
         }
@@ -513,6 +581,28 @@ namespace SGL
                             m_shouldClose = true;
                         }
                         break;
+                    case FocusIn:
+                        m_focused = true;
+                        break;
+                    case FocusOut:
+                        m_focused = false;
+                        break;
+                    case EnterNotify:
+                        m_hovered = true;
+                        break;
+                    case LeaveNotify:
+                        m_hovered = false;
+                        break;
+                    case MapNotify:
+                        m_visible = true;
+                        m_iconified = false;
+                        break;
+                    case UnmapNotify:
+                        m_visible = false;
+                        break;
+                    case SelectionRequest:
+                        handleSelectionRequest(event.xselectionrequest);
+                        break;
                     case MappingNotify:
                         XRefreshKeyboardMapping(&event.xmapping);
                         break;
@@ -526,6 +616,372 @@ namespace SGL
                 scanDevices();
             }
             readDevices(input);
+        }
+
+
+        void LinuxBackend::sendStateMessage(Atom first, Atom second, i32 action) noexcept
+        {
+            if (!m_display || !m_xWindow || m_stateAtom == None)
+            {
+                return;
+            }
+            XEvent message{};
+            message.xclient.type = ClientMessage;
+            message.xclient.window = m_xWindow;
+            message.xclient.message_type = m_stateAtom;
+            message.xclient.format = 32;
+            message.xclient.data.l[0] = action;
+            message.xclient.data.l[1] = static_cast<long>(first);
+            message.xclient.data.l[2] = static_cast<long>(second);
+            message.xclient.data.l[3] = 1;
+            message.xclient.data.l[4] = 0;
+            XSendEvent(m_display, DefaultRootWindow(m_display), False,
+                       SubstructureRedirectMask | SubstructureNotifyMask, &message);
+            XFlush(m_display);
+        }
+
+        void LinuxBackend::handleSelectionRequest(const XSelectionRequestEvent& request) noexcept
+        {
+            if (!m_display)
+            {
+                return;
+            }
+            bool delivered = false;
+            if (request.target == m_targetsAtom)
+            {
+                const std::array<Atom, 2> targets{m_targetsAtom, m_utf8Atom};
+                XChangeProperty(m_display, request.requestor, request.property, XA_ATOM, 32,
+                                PropModeReplace,
+                                reinterpret_cast<const unsigned char*>(targets.data()), 2);
+                delivered = true;
+            }
+            else if (request.target == m_utf8Atom || request.target == XA_STRING)
+            {
+                XChangeProperty(m_display, request.requestor, request.property, m_utf8Atom, 8,
+                                PropModeReplace,
+                                reinterpret_cast<const unsigned char*>(m_clipboardText.data()),
+                                static_cast<i32>(m_clipboardText.size()));
+                delivered = true;
+            }
+
+            XSelectionEvent answer{};
+            answer.type = SelectionNotify;
+            answer.requestor = request.requestor;
+            answer.selection = request.selection;
+            answer.target = request.target;
+            answer.property = delivered ? request.property : None;
+            answer.time = request.time;
+            XSendEvent(m_display, request.requestor, False, 0,
+                       reinterpret_cast<XEvent*>(&answer));
+            XFlush(m_display);
+        }
+
+        ivec2 LinuxBackend::screenSize() const noexcept
+        {
+            if (!m_display)
+            {
+                return {0, 0};
+            }
+            return {XDisplayWidth(m_display, m_screen), XDisplayHeight(m_display, m_screen)};
+        }
+
+        bool LinuxBackend::getWindowState(WindowAttrib attrib) const noexcept
+        {
+            switch (attrib)
+            {
+                case WindowAttrib::Focused: return m_focused;
+                case WindowAttrib::Iconified: return m_iconified;
+                case WindowAttrib::Maximized: return m_maximized;
+                case WindowAttrib::Fullscreen: return m_fullscreen;
+                case WindowAttrib::Visible: return m_visible;
+                case WindowAttrib::Hovered: return m_hovered;
+                case WindowAttrib::Resizable: return m_resizable;
+                case WindowAttrib::Decorated: return m_decorated;
+                case WindowAttrib::Floating: return m_floating;
+                case WindowAttrib::Doublebuffer: return true;
+                default: return false;
+            }
+        }
+
+        i32 LinuxBackend::getWindowAttribute(WindowAttrib attrib) const noexcept
+        {
+            const GlVersion version = gl::Version();
+            switch (attrib)
+            {
+                case WindowAttrib::Samples: return m_samples;
+                case WindowAttrib::RedBits:
+                case WindowAttrib::GreenBits:
+                case WindowAttrib::BlueBits:
+                case WindowAttrib::AlphaBits: return 8;
+                case WindowAttrib::DepthBits: return 24;
+                case WindowAttrib::StencilBits: return 8;
+                case WindowAttrib::ContextVersionMajor: return version.major;
+                case WindowAttrib::ContextVersionMinor: return version.minor;
+                case WindowAttrib::ContextDebug: return 1;
+                default: return 0;
+            }
+        }
+
+        void LinuxBackend::setWindowState(WindowAttrib attrib, bool value)
+        {
+            switch (attrib)
+            {
+                case WindowAttrib::Visible:
+                    if (value) showWindow(); else hideWindow();
+                    break;
+                case WindowAttrib::Fullscreen:
+                    if (value)
+                    {
+                        sendStateMessage(m_stateFullscreenAtom, None, 1);
+                        m_fullscreen = true;
+                    }
+                    else
+                    {
+                        sendStateMessage(m_stateFullscreenAtom, None, 0);
+                        m_fullscreen = false;
+                    }
+                    break;
+                case WindowAttrib::Maximized:
+                    if (value)
+                    {
+                        sendStateMessage(m_stateMaxVertAtom, m_stateMaxHorzAtom, 1);
+                        m_maximized = true;
+                    }
+                    else
+                    {
+                        sendStateMessage(m_stateMaxVertAtom, m_stateMaxHorzAtom, 0);
+                        m_maximized = false;
+                    }
+                    break;
+                case WindowAttrib::Resizable:
+                    m_resizable = value;
+                    setWindowSizeLimits(m_minSize, value ? ivec2{0, 0} : m_size);
+                    break;
+                case WindowAttrib::Floating:
+                    sendStateMessage(XInternAtom(m_display, "_NET_WM_STATE_ABOVE", False), None,
+                                     value ? 1 : 0);
+                    m_floating = value;
+                    break;
+                case WindowAttrib::Decorated:
+                    m_decorated = value;
+                    SGL_LOG_DEBUG("Window decoration change requested: {}", value ? "yes" : "no");
+                    break;
+                default:
+                    SGL_LOG_DEBUG("Window attribute {} is read-only", static_cast<i32>(attrib));
+                    break;
+            }
+        }
+
+        void LinuxBackend::showWindow()
+        {
+            if (m_display && m_xWindow)
+            {
+                XMapWindow(m_display, m_xWindow);
+                XFlush(m_display);
+                m_visible = true;
+            }
+        }
+
+        void LinuxBackend::hideWindow()
+        {
+            if (m_display && m_xWindow)
+            {
+                XUnmapWindow(m_display, m_xWindow);
+                XFlush(m_display);
+                m_visible = false;
+            }
+        }
+
+        void LinuxBackend::focusWindow()
+        {
+            if (m_display && m_xWindow)
+            {
+                XSetInputFocus(m_display, m_xWindow, RevertToParent, CurrentTime);
+                XRaiseWindow(m_display, m_xWindow);
+                XFlush(m_display);
+            }
+        }
+
+        void LinuxBackend::iconifyWindow()
+        {
+            if (m_display && m_xWindow)
+            {
+                XIconifyWindow(m_display, m_xWindow, m_screen);
+                XFlush(m_display);
+                m_iconified = true;
+            }
+        }
+
+        void LinuxBackend::maximizeWindow()
+        {
+            setWindowState(WindowAttrib::Maximized, true);
+        }
+
+        void LinuxBackend::restoreWindow()
+        {
+            if (m_display && m_xWindow)
+            {
+                sendStateMessage(m_stateFullscreenAtom, None, 0);
+                sendStateMessage(m_stateMaxVertAtom, m_stateMaxHorzAtom, 0);
+                XMapWindow(m_display, m_xWindow);
+                XRaiseWindow(m_display, m_xWindow);
+                XFlush(m_display);
+                m_fullscreen = false;
+                m_maximized = false;
+                m_iconified = false;
+                m_visible = true;
+            }
+        }
+
+        void LinuxBackend::requestAttention()
+        {
+            if (m_display && m_xWindow)
+            {
+                XWMHints* hints = XGetWMHints(m_display, m_xWindow);
+                if (hints)
+                {
+                    hints->flags |= XUrgencyHint;
+                    XSetWMHints(m_display, m_xWindow, hints);
+                    XFree(hints);
+                }
+                sendStateMessage(m_stateAttentionAtom, None, 1);
+            }
+        }
+
+        void LinuxBackend::setWindowPosition(ivec2 position)
+        {
+            if (m_display && m_xWindow)
+            {
+                XMoveWindow(m_display, m_xWindow, position.x, position.y);
+                XFlush(m_display);
+                m_position = position;
+            }
+        }
+
+        void LinuxBackend::setWindowSize(ivec2 size)
+        {
+            if (m_display && m_xWindow)
+            {
+                XResizeWindow(m_display, m_xWindow,
+                              static_cast<u32>(size.x < 1 ? 1 : size.x),
+                              static_cast<u32>(size.y < 1 ? 1 : size.y));
+                XFlush(m_display);
+                m_size = size;
+                m_framebufferSize = size;
+            }
+        }
+
+        void LinuxBackend::setWindowSizeLimits(ivec2 minimum, ivec2 maximum)
+        {
+            m_minSize = minimum;
+            m_maxSize = maximum;
+            if (!m_display || !m_xWindow)
+            {
+                return;
+            }
+            XSizeHints hints{};
+            hints.flags = PMinSize;
+            hints.min_width = minimum.x;
+            hints.min_height = minimum.y;
+            if (maximum.x > 0 && maximum.y > 0)
+            {
+                hints.flags |= PMaxSize;
+                hints.max_width = maximum.x;
+                hints.max_height = maximum.y;
+            }
+            XSetWMNormalHints(m_display, m_xWindow, &hints);
+            XFlush(m_display);
+        }
+
+        void LinuxBackend::setWindowOpacity(f32 opacity)
+        {
+            m_opacity = opacity < 0.0f ? 0.0f : opacity > 1.0f ? 1.0f : opacity;
+            if (m_display && m_xWindow && m_opacityAtom != None)
+            {
+                const u32 value = static_cast<u32>(m_opacity * 65535.0f) << 16u |
+                                  static_cast<u32>(m_opacity * 65535.0f);
+                XChangeProperty(m_display, m_xWindow, m_opacityAtom, XA_CARDINAL, 32,
+                                PropModeReplace, reinterpret_cast<const unsigned char*>(&value), 1);
+                XFlush(m_display);
+            }
+        }
+
+        vec2 LinuxBackend::contentScale() const noexcept
+        {
+            if (!m_display)
+            {
+                return {1.0f, 1.0f};
+            }
+            const char* dpiText = XGetDefault(m_display, "Xft", "dpi");
+            const f64 dpi = dpiText ? std::strtod(dpiText, nullptr) : 96.0;
+            const f32 scale = dpi > 0.0 ? static_cast<f32>(dpi / 96.0) : 1.0f;
+            return {scale, scale};
+        }
+
+        void LinuxBackend::setClipboardText(std::string_view text)
+        {
+            m_clipboardText = text;
+            if (m_display && m_xWindow && m_clipboardAtom != None)
+            {
+                XSetSelectionOwner(m_display, m_clipboardAtom, m_xWindow, CurrentTime);
+                XFlush(m_display);
+            }
+        }
+
+        std::string LinuxBackend::clipboardText() const
+        {
+            if (!m_display || !m_xWindow || m_clipboardAtom == None)
+            {
+                return {};
+            }
+            if (XGetSelectionOwner(m_display, m_clipboardAtom) == m_xWindow)
+            {
+                return m_clipboardText;
+            }
+            XConvertSelection(m_display, m_clipboardAtom, m_utf8Atom, m_utf8Atom,
+                              m_xWindow, CurrentTime);
+            XFlush(m_display);
+
+            const auto start = std::chrono::steady_clock::now();
+            while (std::chrono::steady_clock::now() - start < std::chrono::milliseconds(200))
+            {
+                if (XPending(m_display) <= 0)
+                {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                    continue;
+                }
+                XEvent event{};
+                XNextEvent(m_display, &event);
+                if (event.type != SelectionNotify ||
+                    event.xselection.selection != m_clipboardAtom)
+                {
+                    continue;
+                }
+                if (event.xselection.property == None)
+                {
+                    return {};
+                }
+                Atom type = None;
+                i32 format = 0;
+                u64 items = 0;
+                u64 bytesAfter = 0;
+                unsigned char* data = nullptr;
+                if (XGetWindowProperty(m_display, m_xWindow, event.xselection.property, 0, 0x7fffffff,
+                                       False, m_utf8Atom, &type, &format, &items, &bytesAfter,
+                                       &data) == Success && data)
+                {
+                    std::string result(reinterpret_cast<const char*>(data), static_cast<usize>(items));
+                    XFree(data);
+                    return result;
+                }
+                return {};
+            }
+            return {};
+        }
+
+        NativeHandle LinuxBackend::nativeHandle() const noexcept
+        {
+            return reinterpret_cast<NativeHandle>(m_xWindow);
         }
 
         void LinuxBackend::scanDevices()

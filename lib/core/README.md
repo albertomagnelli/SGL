@@ -53,6 +53,10 @@ int main()
 
 Only one window: a second `CreateWindow` call returns `false` and logs a warning. `CreateWindow` initializes the entire system; the destructor (also via `std::atexit`) releases all resources. Free functions are PascalCase, class methods camelCase, members start with `m_`.
 
+## Window state API
+
+`Core.hpp` provides the classic window facade: `IsWindowReady`, `SetWindowShouldClose`, `CloseWindow`, `SetCloseKey`, `IsWindowFocused/Minimized/Maximized/Hidden/Hovered/Fullscreen`, `IsWindowState`/`SetWindowState`/`ClearWindowState`, `SetWindowPosition/Size/Opacity/MinSize/MaxSize/SizeLimits`, `ShowWindow`, `HideWindow`, `SetWindowFocused`, `MinimizeWindow`, `MaximizeWindow`, `RestoreWindow`, `RequestWindowAttention`, `ToggleFullscreen`, clipboard access, DPI scale and native handle. `Window` exposes the same operations as camelCase methods. Event callbacks are not ported; input is polled.
+
 ## OpenGL namespace
 
 All loaded functions reside in `namespace gl` (e.g., `gl::glClearColor`, `gl::glDrawArrays`) and are documented individually in `GlFunctions.hpp` / `GlCompatibility.hpp` with meaning, parameters, and source URL. All 6072 OpenGL constants from the Khronos registry are available as `gl::GL_*` in `GlConstants.hpp` (e.g. `gl::GL_COLOR_BUFFER_BIT`). Compatibility functions (`gl::glBegin`, `gl::glVertex3f`, ...) remain `nullptr` in the core profile. Without `NDEBUG`, a debug context is requested and `GL_DEBUG_OUTPUT` is logged via the logger.

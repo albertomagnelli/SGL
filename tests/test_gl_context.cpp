@@ -97,6 +97,48 @@ TEST_CASE("Compatibility functions are loaded only in the compatibility profile"
     SGL::DestroyWindow();
 }
 
+TEST_CASE("Window state API is available on the active window", "[window][device]")
+{
+    if (!displayAvailable())
+    {
+        SKIP("no DISPLAY - device test skipped");
+    }
+    if (!SGL::CreateWindow(smallTestWindow()))
+    {
+        SKIP("no OpenGL context available - device test skipped");
+    }
+    SGL::BeginFrame();
+
+    CHECK(SGL::IsWindowReady());
+    CHECK_FALSE(SGL::WindowShouldClose());
+    CHECK(SGL::GetScreenWidth() == 64);
+    CHECK(SGL::GetScreenHeight() == 64);
+
+    SGL::SetWindowSize({320, 240});
+    SGL::BeginFrame();
+    CHECK(SGL::GetScreenWidth() == 320);
+    CHECK(SGL::GetRenderSize().x == 320);
+
+    SGL::SetWindowOpacity(0.5f);
+    CHECK(SGL::Window::get().opacity() == Catch::Approx(0.5f));
+
+    SGL::SetClipboardText("sgl-state-test");
+    CHECK(SGL::GetClipboardText() == "sgl-state-test");
+
+    SGL::ToggleFullscreen();
+    CHECK(SGL::IsWindowFullscreen());
+    SGL::ToggleFullscreen();
+    CHECK_FALSE(SGL::IsWindowFullscreen());
+
+    SGL::SetCloseKey(SGL::Key::Escape);
+    CHECK(SGL::Window::get().closeKey() == SGL::Key::Escape);
+    SGL::SetWindowShouldClose(true);
+    CHECK(SGL::WindowShouldClose());
+
+    SGL::DestroyWindow();
+    CHECK_FALSE(SGL::IsWindowReady());
+}
+
 TEST_CASE("Force feedback starts a rumble effect", "[forcefeedback][device]")
 {
     if (!displayAvailable())
