@@ -24,6 +24,8 @@
 | `Texture2d`, `CubeMap` | DSA-based 2D/cube textures created from `Image` or raw memory; filtering, wrap modes, mipmaps and bindless handles. |
 | `Framebuffer` | Color/depth/stencil attachments, MSAA, MRT, `readPixels`, blit and resolve. |
 | `Rectangle` | Axis-aligned rectangle helpers, rotated containment/overlap, intersections and unions. |
+| `GpuTimer` | `GL_TIMESTAMP` query ring with delayed, non-blocking `resolve()`. |
+| `Noise`, `NoiseConfig` | Compute-shader Perlin/Simplex noise (1D/2D/3D) with fBm, ridged and tileable variants, exported as `Image`. |
 
 `SGL/Gl.hpp` defines the classic `GLuint`/`GLint` spellings for the generated `gl::` bindings. `GlProcAddress.hpp` resolves optional extension procedures per platform.
 
@@ -35,4 +37,4 @@ Example: `./build-final/examples/sgl_gfx_image` creates a horizontal gradient, w
 
 ## Tests
 
-`tests/test_image.cpp` covers creation/access, flip/rotate/scale/convert, PNG encode/reload, file IO, non-throwing `Try*` variants and all procedural generators: 77 assertions in 12 cases. `tests/test_geometry.cpp` adds 15 `Rectangle` assertions. `tests/test_gfx_gl.cpp` compiles a shader, uploads a texture and exercises framebuffer readback with a real OpenGL context: 16 assertions in 3 device cases.
+`tests/test_image.cpp` covers creation/access, flip/rotate/scale/convert, PNG encode/reload, file IO, non-throwing `Try*` variants and all procedural generators: 77 assertions in 12 cases. `tests/test_geometry.cpp` adds 15 `Rectangle` assertions. `tests/test_gfx_gl.cpp` compiles a shader, uploads a texture, exercises framebuffer readback, starts a GPU timer and generates a noise texture with a real OpenGL context: 24 assertions in 5 device cases.

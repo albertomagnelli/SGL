@@ -6,6 +6,8 @@
 
 #include <SGL/Core.hpp>
 #include <SGL/Framebuffer.hpp>
+#include <SGL/GpuTimer.hpp>
+#include <SGL/Noise.hpp>
 #include <SGL/Image.hpp>
 #include <SGL/Shader.hpp>
 #include <SGL/Texture.hpp>
@@ -112,6 +114,69 @@ TEST_CASE("Framebuffer is complete and readback works", "[gfx][gl][device]")
     CHECK(pixels.getWidth() == 8);
     CHECK(pixels.getHeight() == 8);
     Framebuffer::BindDefault();
+    }
+
+    DestroyWindow();
+}
+
+TEST_CASE("GpuTimer can start and stop a measurement", "[gfx][gl][device]")
+{
+    if (!displayAvailable() || !SGL::CreateWindow(smallTestWindow()))
+    {
+        SKIP("no OpenGL context available - gfx device test skipped");
+    }
+
+    using namespace SGL;
+    {
+        GpuTimer timer;
+        const bool started = timer.begin();
+        if (started)
+        {
+            CHECK(timer.isSupported());
+            timer.end();
+            f32 milliseconds = -1.0f;
+            if (timer.resolve(milliseconds))
+            {
+                CHECK(milliseconds >= 0.0f);
+            }
+            else
+            {
+                CHECK(milliseconds == -1.0f);
+            }
+            timer.reset();
+        }
+        else
+        {
+            CHECK_FALSE(timer.isSupported());
+        }
+    }
+
+    DestroyWindow();
+}
+
+TEST_CASE("Noise generates a texture and image", "[gfx][gl][device]")
+{
+    if (!displayAvailable() || !SGL::CreateWindow(smallTestWindow()))
+    {
+        SKIP("no OpenGL context available - gfx device test skipped");
+    }
+
+    using namespace SGL;
+    {
+        NoiseConfig config;
+        config.dimension = 2;
+        config.width = 32;
+        config.height = 32;
+        config.octaves = 2;
+        config.seed = 42;
+        Noise noise;
+        REQUIRE(noise.create(config));
+        CHECK(noise.isValid());
+        CHECK(noise.generate());
+        CHECK(noise.getTextureId() != 0);
+        const Image image = noise.toImage();
+        CHECK(image.getWidth() == 32);
+        CHECK(image.getHeight() == 32);
     }
 
     DestroyWindow();

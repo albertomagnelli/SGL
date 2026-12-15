@@ -3,6 +3,8 @@
 //
 #include <SGL/Core.hpp>
 #include <SGL/Framebuffer.hpp>
+#include <SGL/GpuTimer.hpp>
+#include <SGL/Noise.hpp>
 #include <SGL/Image.hpp>
 #include <SGL/Shader.hpp>
 #include <SGL/Texture.hpp>
@@ -51,6 +53,27 @@ int main()
         std::cout << "Texture: " << texture.getWidth() << 'x' << texture.getHeight()
                   << " (id=" << texture.getId() << ")\n";
         std::cout << "Framebuffer: " << target.describe() << '\n';
+
+        GpuTimer timer;
+        if (timer.begin())
+        {
+            target.bind();
+            target.clear(Color{0, 128, 255, 255});
+            timer.end();
+        }
+        Framebuffer::BindDefault();
+
+        NoiseConfig noiseConfig;
+        noiseConfig.dimension = 2;
+        noiseConfig.width = 32;
+        noiseConfig.height = 32;
+        noiseConfig.octaves = 2;
+        Noise noise;
+        if (noise.create(noiseConfig))
+        {
+            std::cout << "Noise: " << noise.getWidth() << 'x' << noise.getHeight()
+                      << " texture=" << noise.getTextureId() << '\n';
+        }
     }
 
     DestroyWindow();
