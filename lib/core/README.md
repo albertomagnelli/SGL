@@ -10,7 +10,7 @@ Cross-platform, **dependency-free** core library for exactly one window, an Open
 | Windows | Win32 + WGL | WM_* + XInput + DirectInput8 | XInput rumble, DirectInput effects |
 | macOS | Cocoa + NSOpenGL (core 4.1 / legacy 2.1) | NSView events + IOKit HID | ForceFeedback.framework |
 
-No third-party library in `libSGL`. Catch2 v3.9.1 resides only under `third_party/catch2` and is used only by tests.
+No third-party library in `libSGL`. Catch2 v3.9.1 resides only under `third_party/catch2` and is used only by tests. The static libraries are modular (`sgl_core`, `sgl_audio`, optional future modules); see [`docs/modular-build.md`](../../docs/modular-build.md).
 
 ## Build and tests
 
@@ -77,11 +77,15 @@ The SDL3-compatible gamepad mapping database is vendored as data in `lib/core/da
 
 ## AudioIO
 
-`lib/audio` provides `SGL::AudioIO` (single output device and loaders) plus `Wave`, `Sound` and `Music`. Decoding covers WAV, FLAC, MP3, OGG, QOA and XM; decoding works without a device, playback then stays silent. Examples: `examples/sgl_audio_io`. Full API: [`docs/audio-io.md`](../../docs/audio-io.md).
+`lib/audio` provides `SGL::AudioIO` (single output device and loaders) plus `Wave`, `Sound`, `Music` and `AudioStream`. Decoding covers WAV, FLAC, MP3, OGG, QOA and XM; decoding works without a device, playback then stays silent. Examples: `examples/sgl_audio_io` and `examples/sgl_audio_stream` (MP3 decoded into a PCM stream). Full API: [`docs/audio-io.md`](../../docs/audio-io.md).
+
+## Mathematics helpers
+
+`SGL/Mathematics.hpp` provides scalar, geometry, ray, interpolation and complex-number helpers, now in the `SGL` namespace. Reference: [`docs/mathematics.md`](../../docs/mathematics.md).
 
 ## Vendored audio codecs
 
-`third_party/audio/` contains miniaudio, stb_vorbis, QOA and jar_xm from the original SGL project, including their licenses (`LICENSE`, `LICENSES.md`). CMake builds them as the separate static target `sgl_audio_thirdparty` (option `SGL_BUILD_AUDIO_THIRDPARTY`, ON by default); `libSGL` links it and exposes the `AudioIO` API.
+`third_party/audio/` contains miniaudio, stb_vorbis, QOA and jar_xm from the original SGL project, including their licenses (`LICENSE`, `LICENSES.md`). CMake compiles them directly into the `sgl_audio` module; `libSGL` links that module and exposes the `AudioIO` API.
 
 ## Known limitations
 

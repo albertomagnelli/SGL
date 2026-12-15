@@ -5,18 +5,20 @@ add_library(sgl_catch2 STATIC
 target_include_directories(sgl_catch2 SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/catch2")
 add_library(Catch2::Catch2WithMain ALIAS sgl_catch2)
 
-add_executable(sgl_core_tests
+set(SGL_CORE_TEST_SOURCES
         test_log.cpp
         test_gl_config.cpp
         test_input.cpp
         test_gamepad_db.cpp
-        test_audio_thirdparty.cpp
-        test_audio_io.cpp)
+        test_mathematics.cpp)
+
+if(TARGET sgl_audio)
+    list(APPEND SGL_CORE_TEST_SOURCES test_audio_thirdparty.cpp test_audio_io.cpp)
+endif()
+
+add_executable(sgl_core_tests ${SGL_CORE_TEST_SOURCES})
 target_link_libraries(sgl_core_tests PRIVATE libSGL Catch2::Catch2WithMain)
 target_compile_definitions(sgl_core_tests PRIVATE SGL_AUDIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data/audio")
-if(TARGET sgl_audio_thirdparty)
-    target_link_libraries(sgl_core_tests PRIVATE sgl_audio_thirdparty)
-endif()
 add_test(NAME sgl_core_tests COMMAND sgl_core_tests)
 
 if(SGL_BUILD_GL_TESTS)

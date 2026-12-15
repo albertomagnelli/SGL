@@ -7,6 +7,7 @@
 #include <SGL/Audio.hpp>
 #include <SGL/AudioIO.hpp>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <fstream>
@@ -117,8 +118,54 @@ TEST_CASE("Sound and Music load from decoded data and files", "[audio][io]")
     {
         sound.play();
         music.play();
+        CHECK(sound.isPlaying());
+        CHECK(music.isPlaying());
         sound.stop();
         music.stop();
+        CHECK_FALSE(sound.isPlaying());
+        CHECK_FALSE(music.isPlaying());
+    }
+}
+
+TEST_CASE("AudioStream accepts generated PCM", "[audio][stream]")
+{
+    AudioIO& io = AudioIO::instance();
+    AudioStream stream = io.createStream(48000, 2, 4096);
+    REQUIRE(stream.isValid());
+    CHECK(stream.sampleRate() == 48000);
+    CHECK(stream.channels() == 2);
+    CHECK(stream.capacityFrames() == 4096);
+    CHECK(stream.queuedFrames() == 0);
+
+    std::vector<f32> samples(512 * 2, 0.0f);
+    for (std::size_t i = 0; i < samples.size(); ++i)
+    {
+        samples[i] = std::sin(static_cast<f64>(i) * 0.01);
+    }
+    for (i32 chunk = 0; chunk < 8; ++chunk)
+    {
+        REQUIRE(stream.push(samples.data(), 512));
+    }
+    CHECK(stream.queuedFrames() == 4096);
+    CHECK_FALSE(stream.push(samples.data(), 512));
+
+    stream.clear();
+    CHECK(stream.queuedFrames() == 0);
+    stream.setVolume(0.5f);
+    stream.setPitch(1.1f);
+    stream.setPan(0.25f);
+    stream.setLooping(true);
+    CHECK(stream.volume() == Catch::Approx(0.5f));
+    CHECK(stream.pitch() == Catch::Approx(1.1f));
+    CHECK(stream.pan() == Catch::Approx(0.25f));
+    CHECK(stream.looping());
+
+    if (io.isReady())
+    {
+        stream.play();
+        CHECK(stream.isPlaying());
+        stream.stop();
+        CHECK_FALSE(stream.isPlaying());
     }
 }
 

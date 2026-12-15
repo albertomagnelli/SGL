@@ -97,6 +97,50 @@ namespace SGL
         Wave m_wave;
     };
 
+    /** Caller-filled interleaved PCM stream for generated or live audio. */
+    class AudioStream
+    {
+    public:
+        AudioStream();
+        ~AudioStream();
+        AudioStream(AudioStream&&) noexcept;
+        AudioStream& operator=(AudioStream&&) noexcept;
+        AudioStream(const AudioStream&) = delete;
+        AudioStream& operator=(const AudioStream&) = delete;
+
+        bool load(u32 sampleRate, u32 channels = 2, u32 bufferFrames = 8192);
+        void unload() noexcept;
+        [[nodiscard]] bool isValid() const noexcept;
+
+        /** Appends interleaved frames; false when the ring buffer is full. */
+        bool push(const f32* samples, i32 frameCount) const noexcept;
+        void clear() const noexcept;
+        [[nodiscard]] i32 queuedFrames() const noexcept;
+        [[nodiscard]] i32 capacityFrames() const noexcept;
+        [[nodiscard]] i32 sampleRate() const noexcept;
+        [[nodiscard]] i32 channels() const noexcept;
+
+        void play() const;
+        void stop() const;
+        void pause() const;
+        void resume() const;
+        [[nodiscard]] bool isPlaying() const noexcept;
+
+        void setVolume(f32 volume) const;
+        [[nodiscard]] f32 volume() const noexcept;
+        void setPitch(f32 pitch) const;
+        [[nodiscard]] f32 pitch() const noexcept;
+        void setPan(f32 pan) const;
+        [[nodiscard]] f32 pan() const noexcept;
+        void setLooping(bool looping) const;
+        [[nodiscard]] bool looping() const noexcept;
+
+        struct Impl;
+
+    private:
+        std::unique_ptr<Impl> m_impl;
+    };
+
     /** Streamed music playback with seek and time queries. */
     class Music
     {

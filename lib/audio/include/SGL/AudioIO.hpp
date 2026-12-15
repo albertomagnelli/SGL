@@ -34,6 +34,8 @@ namespace SGL
                                               std::string_view extension = {}) const;
         [[nodiscard]] Sound loadSound(std::string_view path, i32 voices = 8) const;
         [[nodiscard]] Sound loadSoundFromWave(const Wave& wave, i32 voices = 8) const;
+        [[nodiscard]] AudioStream createStream(u32 sampleRate, u32 channels = 2,
+                                               u32 bufferFrames = 8192) const;
         [[nodiscard]] Music loadMusic(std::string_view path) const;
         [[nodiscard]] Music loadMusicFromMemory(const u8* data, usize size,
                                                 std::string_view extension = {}) const;

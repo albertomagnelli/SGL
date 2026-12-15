@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cstdlib>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -237,6 +238,13 @@ namespace SGL
                 ok = decodeMiniAudioMemory(data, size, samples, sampleRate, channels);
             }
             return ok && wave.setSamples(std::move(samples), sampleRate, channels);
+        }
+
+        bool g_audioExitRegistered{false};
+
+        void onProgramExit()
+        {
+            AudioIO::instance().shutdown();
         }
 
         void warnNoDeviceOnce(const char* message)
@@ -955,6 +963,13 @@ namespace SGL
         }
         state.ready.store(true);
         ma_engine_set_volume(&state.engine, state.volume);
+
+        if (!g_audioExitRegistered)
+        {
+            std::atexit(&onProgramExit);
+            g_audioExitRegistered = true;
+        }
+
         const ma_device* device = ma_engine_get_device(&state.engine);
         SLOGI("Audio: device ready ({} Hz, {} channels)",
               static_cast<i32>(device->sampleRate),
@@ -972,6 +987,7 @@ namespace SGL
         }
         ma_engine_uninit(&state.engine);
         state.ready.store(false);
+        SLOGI("Audio device released");
     }
 
     bool AudioIO::isReady() const noexcept
@@ -1035,5 +1051,371 @@ namespace SGL
         Music music;
         music.loadFromMemory(data, size, extension);
         return music;
+    }
+
+    // AudioStream --------------------------------------------------------------
+    struct AudioStream::Impl
+    {
+        struct Source
+        {
+            ma_data_source_base base{};
+            std::mutex mutex;
+            std::vector<f32> ring;
+            std::uint64_t readFrame{0};
+            std::uint64_t writeFrame{0};
+            std::uint64_t capacityFrames{0};
+            std::uint64_t consumedFrames{0};
+            u32 channels{2};
+            u32 sampleRate{48000};
+        };
+
+        Source source;
+        ma_sound sound{};
+        bool sourceReady{false};
+        bool soundReady{false};
+        f32 volume{1.0f};
+        f32 pitch{1.0f};
+        f32 pan{0.0f};
+        bool looping{false};
+
+        void applyParameters() noexcept
+        {
+            if (!soundReady)
+            {
+                return;
+            }
+            ma_sound_set_volume(&sound, volume);
+            ma_sound_set_pitch(&sound, pitch);
+            ma_sound_set_pan(&sound, pan);
+            ma_sound_set_looping(&sound, looping ? MA_TRUE : MA_FALSE);
+        }
+    };
+
+    namespace
+    {
+        AudioStream::Impl::Source* streamSource(ma_data_source* dataSource) noexcept
+        {
+            return static_cast<AudioStream::Impl::Source*>(dataSource);
+        }
+
+        ma_result streamRead(ma_data_source* dataSource, void* framesOut, ma_uint64 frameCount,
+                             ma_uint64* framesRead)
+        {
+            auto* source = streamSource(dataSource);
+            if (source == nullptr || framesOut == nullptr)
+            {
+                return MA_INVALID_ARGS;
+            }
+            std::lock_guard lock(source->mutex);
+
+            const ma_uint64 available = source->writeFrame - source->readFrame;
+            const ma_uint64 copied = std::min(frameCount, available);
+            auto* output = static_cast<f32*>(framesOut);
+            for (ma_uint64 frame = 0; frame < copied; ++frame)
+            {
+                const auto index = ((source->readFrame + frame) % source->capacityFrames) * source->channels;
+                for (u32 channel = 0; channel < source->channels; ++channel)
+                {
+                    output[frame * source->channels + channel] = source->ring[index + channel];
+                }
+            }
+            if (copied < frameCount)
+            {
+                std::memset(output + copied * source->channels, 0,
+                            (frameCount - copied) * source->channels * sizeof(f32));
+            }
+            source->readFrame += copied;
+            source->consumedFrames += copied;
+            if (framesRead != nullptr)
+            {
+                *framesRead = frameCount;
+            }
+            return MA_SUCCESS;
+        }
+
+        ma_result streamSeek(ma_data_source*, ma_uint64)
+        {
+            return MA_NOT_IMPLEMENTED;
+        }
+
+        ma_result streamDataFormat(ma_data_source* dataSource, ma_format* format, ma_uint32* channels,
+                                   ma_uint32* sampleRate, ma_channel*, usize)
+        {
+            const auto* source = streamSource(dataSource);
+            if (source == nullptr)
+            {
+                return MA_INVALID_ARGS;
+            }
+            if (format != nullptr)
+            {
+                *format = ma_format_f32;
+            }
+            if (channels != nullptr)
+            {
+                *channels = source->channels;
+            }
+            if (sampleRate != nullptr)
+            {
+                *sampleRate = source->sampleRate;
+            }
+            return MA_SUCCESS;
+        }
+
+        ma_result streamCursor(ma_data_source* dataSource, ma_uint64* cursor)
+        {
+            auto* source = streamSource(dataSource);
+            if (source == nullptr || cursor == nullptr)
+            {
+                return MA_INVALID_ARGS;
+            }
+            std::lock_guard lock(source->mutex);
+            *cursor = source->consumedFrames;
+            return MA_SUCCESS;
+        }
+
+        ma_result streamLength(ma_data_source*, ma_uint64* length)
+        {
+            if (length != nullptr)
+            {
+                *length = 0;
+            }
+            return MA_NOT_IMPLEMENTED;
+        }
+
+        const ma_data_source_vtable& streamVtable() noexcept
+        {
+            static const ma_data_source_vtable table = [] {
+                ma_data_source_vtable result{};
+                result.onRead = &streamRead;
+                result.onSeek = &streamSeek;
+                result.onGetDataFormat = &streamDataFormat;
+                result.onGetCursor = &streamCursor;
+                result.onGetLength = &streamLength;
+                return result;
+            }();
+            return table;
+        }
+    }
+
+    AudioStream::AudioStream() : m_impl(std::make_unique<Impl>()) {}
+    AudioStream::~AudioStream() { unload(); }
+    AudioStream::AudioStream(AudioStream&& other) noexcept : m_impl(std::move(other.m_impl)) {}
+
+    AudioStream& AudioStream::operator=(AudioStream&& other) noexcept
+    {
+        if (this == &other)
+        {
+            return *this;
+        }
+        unload();
+        m_impl = std::move(other.m_impl);
+        return *this;
+    }
+
+    bool AudioStream::load(u32 sampleRate, u32 channels, u32 bufferFrames)
+    {
+        unload();
+        m_impl = std::make_unique<Impl>();
+        if (sampleRate == 0 || channels == 0 || bufferFrames == 0)
+        {
+            return false;
+        }
+        auto& source = m_impl->source;
+        source.channels = channels;
+        source.sampleRate = sampleRate;
+        source.capacityFrames = bufferFrames;
+        source.ring.assign(static_cast<usize>(bufferFrames) * channels, 0.0f);
+
+        ma_data_source_config config{};
+        config.vtable = &streamVtable();
+        if (ma_data_source_init(&config, &source.base) != MA_SUCCESS)
+        {
+            SLOGE("Audio: cannot create the stream data source");
+            return false;
+        }
+        m_impl->sourceReady = true;
+
+        ma_engine* engine = enginePtr();
+        if (engine == nullptr)
+        {
+            warnNoDeviceOnce("Audio: stream loaded but no output device is available");
+            return true;
+        }
+        if (ma_sound_init_from_data_source(engine, &source, 0, nullptr, &m_impl->sound) != MA_SUCCESS)
+        {
+            SLOGE("Audio: cannot create the stream voice");
+            return false;
+        }
+        m_impl->soundReady = true;
+        m_impl->applyParameters();
+        return true;
+    }
+
+    void AudioStream::unload() noexcept
+    {
+        if (m_impl == nullptr)
+        {
+            return;
+        }
+        ma_engine* engine = enginePtr();
+        if (engine != nullptr && m_impl->soundReady)
+        {
+            ma_sound_uninit(&m_impl->sound);
+        }
+        if (m_impl->sourceReady)
+        {
+            ma_data_source_uninit(&m_impl->source.base);
+        }
+        m_impl = std::make_unique<Impl>();
+    }
+
+    bool AudioStream::isValid() const noexcept
+    {
+        return m_impl != nullptr && m_impl->source.capacityFrames > 0;
+    }
+
+    bool AudioStream::push(const f32* samples, i32 frameCount) const noexcept
+    {
+        if (!isValid() || samples == nullptr || frameCount <= 0)
+        {
+            return false;
+        }
+        auto& source = m_impl->source;
+        std::lock_guard lock(source.mutex);
+        const auto count = static_cast<std::uint64_t>(frameCount);
+        if (count > source.capacityFrames - (source.writeFrame - source.readFrame))
+        {
+            return false;
+        }
+        for (std::uint64_t frame = 0; frame < count; ++frame)
+        {
+            const auto target = ((source.writeFrame + frame) % source.capacityFrames) * source.channels;
+            for (u32 channel = 0; channel < source.channels; ++channel)
+            {
+                source.ring[target + channel] = samples[frame * source.channels + channel];
+            }
+        }
+        source.writeFrame += count;
+        return true;
+    }
+
+    void AudioStream::clear() const noexcept
+    {
+        if (!isValid())
+        {
+            return;
+        }
+        auto& source = m_impl->source;
+        std::lock_guard lock(source.mutex);
+        source.readFrame = 0;
+        source.writeFrame = 0;
+    }
+
+    i32 AudioStream::queuedFrames() const noexcept
+    {
+        if (!isValid())
+        {
+            return 0;
+        }
+        auto& source = m_impl->source;
+        std::lock_guard lock(source.mutex);
+        return static_cast<i32>(source.writeFrame - source.readFrame);
+    }
+
+    i32 AudioStream::capacityFrames() const noexcept
+    {
+        return isValid() ? static_cast<i32>(m_impl->source.capacityFrames) : 0;
+    }
+
+    i32 AudioStream::sampleRate() const noexcept
+    {
+        return isValid() ? static_cast<i32>(m_impl->source.sampleRate) : 0;
+    }
+
+    i32 AudioStream::channels() const noexcept
+    {
+        return isValid() ? static_cast<i32>(m_impl->source.channels) : 0;
+    }
+
+    void AudioStream::play() const
+    {
+        if (isValid() && m_impl->soundReady)
+        {
+            ma_sound_start(&m_impl->sound);
+        }
+    }
+
+    void AudioStream::stop() const
+    {
+        if (isValid() && m_impl->soundReady)
+        {
+            ma_sound_stop(&m_impl->sound);
+        }
+        clear();
+    }
+
+    void AudioStream::pause() const
+    {
+        if (isValid() && m_impl->soundReady)
+        {
+            ma_sound_stop(&m_impl->sound);
+        }
+    }
+
+    void AudioStream::resume() const
+    {
+        if (isValid() && m_impl->soundReady)
+        {
+            ma_sound_start(&m_impl->sound);
+        }
+    }
+
+    bool AudioStream::isPlaying() const noexcept
+    {
+        return isValid() && m_impl->soundReady && ma_sound_is_playing(&m_impl->sound) != MA_FALSE;
+    }
+
+    void AudioStream::setVolume(f32 volume) const
+    {
+        if (m_impl != nullptr)
+        {
+            m_impl->volume = volume;
+            m_impl->applyParameters();
+        }
+    }
+    f32 AudioStream::volume() const noexcept { return m_impl != nullptr ? m_impl->volume : 1.0f; }
+    void AudioStream::setPitch(f32 pitch) const
+    {
+        if (m_impl != nullptr)
+        {
+            m_impl->pitch = pitch;
+            m_impl->applyParameters();
+        }
+    }
+    f32 AudioStream::pitch() const noexcept { return m_impl != nullptr ? m_impl->pitch : 1.0f; }
+    void AudioStream::setPan(f32 pan) const
+    {
+        if (m_impl != nullptr)
+        {
+            m_impl->pan = pan;
+            m_impl->applyParameters();
+        }
+    }
+    f32 AudioStream::pan() const noexcept { return m_impl != nullptr ? m_impl->pan : 0.0f; }
+    void AudioStream::setLooping(bool looping) const
+    {
+        if (m_impl != nullptr)
+        {
+            m_impl->looping = looping;
+            m_impl->applyParameters();
+        }
+    }
+    bool AudioStream::looping() const noexcept { return m_impl != nullptr && m_impl->looping; }
+
+    AudioStream AudioIO::createStream(u32 sampleRate, u32 channels, u32 bufferFrames) const
+    {
+        AudioStream stream;
+        stream.load(sampleRate, channels, bufferFrames);
+        return stream;
     }
 }
