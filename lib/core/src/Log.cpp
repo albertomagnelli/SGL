@@ -7,6 +7,20 @@
 
 namespace SGL
 {
+    namespace
+    {
+        [[nodiscard]] std::string_view sourceFileName(const char* path) noexcept
+        {
+            if (!path)
+            {
+                return {};
+            }
+            const std::string_view full(path);
+            const auto slash = full.find_last_of("/\\");
+            return slash == std::string_view::npos ? full : full.substr(slash + 1);
+        }
+    }
+
     Logger::Logger() : m_level(static_cast<LogLevel>(SGL_LOG_MIN_LEVEL)) {}
 
     Logger& Logger::instance()
@@ -40,7 +54,8 @@ namespace SGL
 
         const auto now = std::chrono::system_clock::now();
         const std::string prefix = std::format("[{:%Y-%m-%d %H:%M:%S}] [{:^7}] {}:{} ",
-                                               now, levelName(level), location.file_name(), location.line());
+                                               now, levelName(level), sourceFileName(location.file_name()),
+                                               location.line());
         std::string line;
         line.reserve(prefix.size() + message.size());
         line.append(prefix);

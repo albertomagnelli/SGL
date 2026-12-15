@@ -10,7 +10,7 @@
 #include <iostream>
 #include <thread>
 
-int main(int argc, char** argv)
+int main(const int argc, char** argv)
 {
     using namespace SGL;
     const auto options = ParseExampleOptions(argc, argv);
@@ -22,7 +22,7 @@ int main(int argc, char** argv)
     Logger& logger = Logger::instance();
     logger.setLevel(LogLevel::Trace);
     logger.addSink(std::make_unique<FileSink>("sgl_logging_example.log"));
-    logger.addSink(std::make_unique<CallbackSink>([](LogLevel level, std::string_view text) {
+    logger.addSink(std::make_unique<CallbackSink>([](const LogLevel level, const std::string_view text) {
         if (level >= LogLevel::Warning)
         {
             std::cout << "Sink sees: " << text << '\n';
@@ -30,7 +30,7 @@ int main(int argc, char** argv)
     }));
 
     // Asynchronous sink with C++23 jthread and stop_token.
-    std::jthread background([&logger](std::stop_token token) {
+    std::jthread background([&logger](const std::stop_token& token) {
         i32 counter = 0;
         while (!token.stop_requested() && counter < 3)
         {

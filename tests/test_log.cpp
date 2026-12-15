@@ -59,6 +59,21 @@ TEST_CASE("Logger captures the call source location", "[log]")
     CHECK(records[0].text.find("check 7") != std::string::npos);
 }
 
+TEST_CASE("Log prefix contains only the source filename", "[log]")
+{
+    Logger logger;
+    logger.setLevel(LogLevel::Trace);
+    std::vector<Record> records;
+    logger.addSink(recordingSink(records));
+
+    logger.logAt(LogLevel::Info, std::source_location::current(), "path check");
+
+    REQUIRE(records.size() == 1);
+    CHECK(records[0].text.find("test_log.cpp") != std::string::npos);
+    CHECK(records[0].text.find('/') == std::string::npos);
+    CHECK(records[0].text.find('\\') == std::string::npos);
+}
+
 TEST_CASE("LogStream writes via stream operator", "[log]")
 {
     Logger logger;
