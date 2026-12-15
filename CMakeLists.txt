@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
 project(libSGL LANGUAGES CXX)
 
+find_path(SGL_GLM_INCLUDE_DIR glm/glm.hpp HINTS ENV GLM_ROOT)
+if(NOT SGL_GLM_INCLUDE_DIR)
+    message(FATAL_ERROR "GLM headers not found; install GLM or set GLM_ROOT")
+endif()
+
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -22,7 +27,9 @@ else()
 endif()
 
 add_library(libSGL STATIC ${SGL_SOURCES})
-target_include_directories(libSGL PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/lib/core/include")
+target_include_directories(libSGL PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/lib/core/include"
+        "${SGL_GLM_INCLUDE_DIR}")
 
 set(SGL_LOG_LEVEL_VALUE 0)
 if(SGL_LOG_LEVEL STREQUAL "Debug")
